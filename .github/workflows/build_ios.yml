@@ -1,21 +1,134 @@
 name: "Build iOS Commit"
-on:
+
+'on':
   workflow_dispatch:
+    inputs:
+      runner:
+        description: '选择 macOS Apple Silicon runner（默认 macos-latest；拥堵时可切换 macos-15）'
+        type: choice
+        required: false
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15
   push:
     branches:
       - dev
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'scripts/**'
+      - '.github/workflows/build_android.yaml'
+      - '.github/workflows/google-play-internal.yml'
+      - '.github/workflows/release.yaml'
+      - '.github/workflows/check.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-dev
+  cancel-in-progress: false
+
 env:
   XCODE_PROJECT: iosApp
   MOBILE_DIRECTORY: iosApp
   IPA_NAME: WhatAnime
+
 jobs:
   build-ios:
-    runs-on: macos-latest
-    if: "!contains(github.event.head_commit.message, 'ci skip')"
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 90
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.deleted == false &&
+        !contains(github.event.head_commit.message, 'ci skip') &&
+        !contains(github.event.head_commit.message, 'skip ci')
+      )
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Validate Apple secrets
+        shell: bash
+        env:
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
+          IOS_KEYCHAIN_PASSWORD: ${{ secrets.IOS_KEYCHAIN_PASSWORD }}
+          IOS_EXPORT_PRODUCTION: ${{ secrets.IOS_EXPORT_PRODUCTION }}
+          IOS_APPSTORE_API_PRIVATE_KEY: ${{ secrets.IOS_APPSTORE_API_PRIVATE_KEY }}
+          IOS_APPSTORE_API_KEY_ID: ${{ secrets.IOS_APPSTORE_API_KEY_ID }}
+          IOS_APPSTORE_ISSUER_ID: ${{ secrets.IOS_APPSTORE_ISSUER_ID }}
+        run: |
+          for name in IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_PROVISION_PROFILE \
+                      IOS_KEYCHAIN_PASSWORD IOS_EXPORT_PRODUCTION IOS_APPSTORE_API_PRIVATE_KEY \
+                      IOS_APPSTORE_API_KEY_ID IOS_APPSTORE_ISSUER_ID; do
+            if [[ ! "${!name}" =~ [^[:space:]] ]]; then
+              echo "::error::Missing required Apple secret: $name"
+              exit 1
+            fi
+          done
+      - name: Select Xcode 26+
+        id: xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" != arm64 ]]; then
+            echo "::error::An Apple Silicon (arm64) runner is required."
+            exit 1
+          fi
+
+          xcode_version() {
+            xcodebuild -version | awk '$1 == "Xcode" && $2 ~ /^[0-9]+(\.[0-9]+)*$/ {
+              split($2, v, "[.]")
+              printf "%d.%d\n", v[1], v[2]
+            }'
+          }
+
+          VERSION="$(xcode_version || true)"
+          if [[ -z "$VERSION" || "${VERSION%%.*}" -lt 26 ]]; then
+            SELECTED="$(python3 - <<'PY'
+          from pathlib import Path
+          import plistlib
+          import re
+          from xml.parsers.expat import ExpatError
+
+          candidates = []
+          for app in Path("/Applications").glob("Xcode*.app"):
+              developer = app / "Contents/Developer"
+              if app.is_symlink() or developer.is_symlink() or not developer.is_dir():
+                  continue
+              try:
+                  with (app / "Contents/Info.plist").open("rb") as stream:
+                      info = plistlib.load(stream)
+              except (OSError, ValueError, ExpatError, plistlib.InvalidFileException):
+                  continue
+              version = info.get("CFBundleShortVersionString") if isinstance(info, dict) else None
+              if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+                  continue
+              parts = tuple(map(int, version.split(".")))
+              if parts[0] >= 26:
+                  candidates.append((parts, app))
+          if candidates:
+              print(max(candidates)[1])
+          PY
+            )"
+            if [[ -z "$SELECTED" ]]; then
+              echo "::error::No usable Xcode 26+ installation found in /Applications."
+              exit 1
+            fi
+            sudo xcode-select -s "$SELECTED/Contents/Developer"
+          fi
+
+          VERSION="$(xcode_version || true)"
+          if [[ -z "$VERSION" || "${VERSION%%.*}" -lt 26 ]]; then
+            echo "::error::The active Xcode must be version 26 or newer."
+            exit 1
+          fi
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -42,58 +155,83 @@ jobs:
           IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
           IOS_KEYCHAIN_PASSWORD: ${{ secrets.IOS_KEYCHAIN_PASSWORD }}
         run: |
-          # create variables
-          CERTIFICATE_PATH=${{ runner.temp }}/build_certificate.p12
-          PP_PATH=${{ runner.temp }}/WhatAnimeProfile.mobileprovision
-          KEYCHAIN_PATH=${{ runner.temp }}/app-signing.keychain-db
-          
-          # import certificate and provisioning profile from secrets
-          echo -n "$IOS_CERTIFICATE" | base64 --decode -o $CERTIFICATE_PATH
-          echo -n "$IOS_PROVISION_PROFILE" | base64 --decode -o $PP_PATH
-          uuid=`grep UUID -A1 -a $PP_PATH | grep -io "[-A-F0-9]\\{36\\}"`
-          echo "uuid=$uuid" >> $GITHUB_OUTPUT
-          
-          # create temporary keychain
-          security create-keychain -p "$IOS_KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
-          security unlock-keychain -p "$IOS_KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-          
-          # import certificate to keychain
-          security import $CERTIFICATE_PATH -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
-          security list-keychain -d user -s $KEYCHAIN_PATH
-          
-          # apply provisioning profile
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp $PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles/$uuid.mobileprovision
+          umask 077
+          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
+          PP_PATH="$RUNNER_TEMP/WhatAnimeProfile.mobileprovision"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+
+          printf '%s' "$IOS_CERTIFICATE" | base64 --decode -o "$CERTIFICATE_PATH"
+          printf '%s' "$IOS_PROVISION_PROFILE" | base64 --decode -o "$PP_PATH"
+          UUID="$(
+            LC_ALL=C grep -a -A 1 'UUID' "$PP_PATH" |
+              LC_ALL=C grep -aEio '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' |
+              head -n 1 || true
+          )"
+          if [[ -z "$UUID" ]]; then
+            echo "::error::Missing UUID in the provisioning profile."
+            exit 1
+          fi
+          printf 'uuid=%s\n' "$UUID" >> "$GITHUB_OUTPUT"
+
+          security create-keychain -p "$IOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$IOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p "$PROFILES_DIR"
+          cp "$PP_PATH" "$PROFILES_DIR/$UUID.mobileprovision"
       - name: 缓存Xcode编译数据
         uses: actions/cache@v4
         with:
           path: ~/Library/Developer/Xcode/DerivedData
-          key: xcode-build
-          restore-keys: xcode-build
+          key: xcode-derived-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('iosApp/iosApp.xcodeproj/project.pbxproj', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            xcode-derived-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-
       - name: 构建iOS APP
+        env:
+          UUID: ${{ steps.profile.outputs.uuid }}
         run: |
-          cd ${{ env.MOBILE_DIRECTORY }}
-          xcodebuild -scheme ${{ env.XCODE_PROJECT }} archive -archivePath "Actions" -configuration Release -arch arm64 CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="${{ steps.profile.outputs.uuid }}" CODE_SIGN_IDENTITY="Apple Distribution"
+          cd "$MOBILE_DIRECTORY"
+          xcodebuild -scheme "$XCODE_PROJECT" archive -archivePath "Actions" -configuration Release -arch arm64 CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER="$UUID" CODE_SIGN_IDENTITY="Apple Distribution"
       - name: 导出ipa
         env:
           EXPORT_PLIST: ${{ secrets.IOS_EXPORT_PRODUCTION }}
         run: |
-          EXPORT_PLIST_PATH=${{ runner.temp }}/ExportOptions.plist
-          echo -n "$EXPORT_PLIST" | base64 --decode --output $EXPORT_PLIST_PATH
-          xcodebuild -exportArchive -archivePath ${{ env.MOBILE_DIRECTORY }}/Actions.xcarchive -exportOptionsPlist $EXPORT_PLIST_PATH -exportPath ${{ runner.temp }}/export
+          umask 077
+          EXPORT_PLIST_PATH="$RUNNER_TEMP/ExportOptions.plist"
+          printf '%s' "$EXPORT_PLIST" | base64 --decode --output "$EXPORT_PLIST_PATH"
+          xcodebuild -exportArchive -archivePath "$MOBILE_DIRECTORY/Actions.xcarchive" -exportOptionsPlist "$EXPORT_PLIST_PATH" -exportPath "$RUNNER_TEMP/export"
       - name: 解密API密钥
         env:
           API_KEY_BASE64: ${{ secrets.IOS_APPSTORE_API_PRIVATE_KEY }}
+          API_KEY_ID: ${{ secrets.IOS_APPSTORE_API_KEY_ID }}
         run: |
-          mkdir -p ~/private_keys
-          echo -n "$API_KEY_BASE64" | base64 --decode --output ~/private_keys/AuthKey_${{ secrets.IOS_APPSTORE_API_KEY_ID }}.p8
+          umask 077
+          mkdir -p "$HOME/private_keys"
+          printf '%s' "$API_KEY_BASE64" | base64 --decode --output "$HOME/private_keys/AuthKey_${API_KEY_ID}.p8"
       - name: 上传到Testflight
+        env:
+          API_KEY_ID: ${{ secrets.IOS_APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.IOS_APPSTORE_ISSUER_ID }}
         run: |
-          xcrun altool --validate-app -f ${{ runner.temp }}/export/${{ env.IPA_NAME }}.ipa -t ios --apiKey ${{ secrets.IOS_APPSTORE_API_KEY_ID }} --apiIssuer ${{ secrets.IOS_APPSTORE_ISSUER_ID }}
-          xcrun altool --upload-app -f ${{ runner.temp }}/export/${{ env.IPA_NAME }}.ipa -t ios --apiKey ${{ secrets.IOS_APPSTORE_API_KEY_ID }} --apiIssuer ${{ secrets.IOS_APPSTORE_ISSUER_ID }}
+          xcrun altool --validate-app -f "$RUNNER_TEMP/export/$IPA_NAME.ipa" -t ios --apiKey "$API_KEY_ID" --apiIssuer "$ISSUER_ID"
+          xcrun altool --upload-app -f "$RUNNER_TEMP/export/$IPA_NAME.ipa" -t ios --apiKey "$API_KEY_ID" --apiIssuer "$ISSUER_ID"
       - name: 上传文件
         uses: actions/upload-artifact@v4
         with:
           name: ipa-build
           path: ${{ runner.temp }}/export/${{ env.IPA_NAME }}.ipa
+      - name: Clean up Apple credentials
+        if: always()
+        shell: bash
+        env:
+          UUID: ${{ steps.profile.outputs.uuid }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/WhatAnimeProfile.mobileprovision" "$RUNNER_TEMP/ExportOptions.plist"
+          rm -rf "${HOME:?}/private_keys"
+          if [[ -n "$UUID" ]]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+          fi

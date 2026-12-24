@@ -81,8 +81,11 @@ python scripts/verify_signing.py
 - [build_android.yaml](../.github/workflows/build_android.yaml) 继续负责 Android 夜间版。三个 Android 发布流程共用 `SIGN_KEY_BASE64`、`SIGN_KEY_STORE_PASSWORD`、`SIGN_KEY_ALIAS` 和 `SIGN_KEY_PASSWORD` 四个签名 Secrets，缺项直接失败。
 - [google-play-internal.yml](../.github/workflows/google-play-internal.yml) 支持手动触发。推送到 `dev` 时，末次提交信息含 `ci` 且不含 `ci skip` 或 `skip ci` 才发布签名 AAB 到内部测试。
 - [release.yaml](../.github/workflows/release.yaml) 仅手动触发。`build-and-release` 先将通用 APK、签名 AAB 和更新说明发布到 GitHub Release。`submit-to-google-play` 再从该 Release 下载 AAB 和正文，生成分语言说明并提交正式渠道。
-- `.github/workflows/check_ios.yaml`：PR、`dev` 推送及手动触发，在 macOS 上验证真机 Release framework 链接和模拟器 App 编译，不需要签名或发布凭据。
-- `.github/workflows/build_ios.yml`：不再准备 Android keystore；Apple 签名、证书和上传要求保持不变。
+- [check_ios.yaml](../.github/workflows/check_ios.yaml) 仅由 PR 或手动触发，验证真机 Release framework 链接和模拟器 App 编译，无需签名或发布凭据。推送到 `dev` 时不再同时启动这项检查与 TestFlight 构建。
+- [build_ios.yml](../.github/workflows/build_ios.yml) 在推送到 `dev` 时自动构建并上传 TestFlight，也可手动触发。删除分支、末次提交信息包含 `ci skip` 或 `skip ci` 时跳过推送任务。仅修改 `docs/**`、Markdown 文件、`scripts/**` 或列入忽略清单的 Android CI 工作流时也会跳过。并发组 `ios-build-dev` 串行执行，不中断在途上传。新的运行可能替换同组中仍在等待的运行。
+- TestFlight 构建先检查 8 项 Apple Secrets 是否均含非空白字符。DerivedData 缓存按系统、架构和 Xcode 主次版本隔离，缓存键还包含 Xcode 工程与 Gradle 版本目录的哈希。任务结束时清理临时钥匙串、证书、描述文件、导出配置和私钥。
+
+两个 iOS 工作流均要求 Apple Silicon，自动选择并复核 Xcode 26 或更高版本。默认运行器为 `macos-latest`。高峰期 GitHub 公共免费 Apple Silicon 运行器仍可能受平台容量限制，可稍后重跑，或在手动触发时将 `runner` 改为 `macos-15`。
 
 两个 Play 流程都通过 `SIGN_KEY_STORE_FILE` 指向 `$RUNNER_TEMP/release.jks`，任务结束时清理密钥。只有提交 Play 的任务使用新增的 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`。发布前请阅读 [Google Play 自动发布](google-play-publishing.md)，尤其注意同一提交的版本号冲突和重跑条件。
 

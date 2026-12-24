@@ -1,10 +1,17 @@
 name: "Check iOS Compile"
 
-on:
+'on':
   pull_request:
-  push:
-    branches: [dev]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: '选择 macOS Apple Silicon runner（默认 macos-latest；拥堵时可切换 macos-15）'
+        type: choice
+        required: false
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15
 
 permissions:
   contents: read
@@ -15,12 +22,13 @@ concurrency:
 
 jobs:
   compile-ios:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,6 +38,64 @@ jobs:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v5
+      - name: Select Xcode 26+
+        id: xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" != arm64 ]]; then
+            echo "::error::An Apple Silicon (arm64) runner is required."
+            exit 1
+          fi
+
+          xcode_version() {
+            xcodebuild -version | awk '$1 == "Xcode" && $2 ~ /^[0-9]+(\.[0-9]+)*$/ {
+              split($2, v, "[.]")
+              printf "%d.%d\n", v[1], v[2]
+            }'
+          }
+
+          VERSION="$(xcode_version || true)"
+          if [[ -z "$VERSION" || "${VERSION%%.*}" -lt 26 ]]; then
+            SELECTED="$(python3 - <<'PY'
+          from pathlib import Path
+          import plistlib
+          import re
+          from xml.parsers.expat import ExpatError
+
+          candidates = []
+          for app in Path("/Applications").glob("Xcode*.app"):
+              developer = app / "Contents/Developer"
+              if app.is_symlink() or developer.is_symlink() or not developer.is_dir():
+                  continue
+              try:
+                  with (app / "Contents/Info.plist").open("rb") as stream:
+                      info = plistlib.load(stream)
+              except (OSError, ValueError, ExpatError, plistlib.InvalidFileException):
+                  continue
+              version = info.get("CFBundleShortVersionString") if isinstance(info, dict) else None
+              if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
+                  continue
+              parts = tuple(map(int, version.split(".")))
+              if parts[0] >= 26:
+                  candidates.append((parts, app))
+          if candidates:
+              print(max(candidates)[1])
+          PY
+            )"
+            if [[ -z "$SELECTED" ]]; then
+              echo "::error::No usable Xcode 26+ installation found in /Applications."
+              exit 1
+            fi
+            sudo xcode-select -s "$SELECTED/Contents/Developer"
+          fi
+
+          VERSION="$(xcode_version || true)"
+          if [[ -z "$VERSION" || "${VERSION%%.*}" -lt 26 ]]; then
+            echo "::error::The active Xcode must be version 26 or newer."
+            exit 1
+          fi
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
       - name: Inspect build environment
         run: |
           java -version
