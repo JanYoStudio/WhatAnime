@@ -4,6 +4,10 @@ import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import pw.janyo.whatanime.model.candidateKeys
+import pw.janyo.whatanime.model.resolveFocusedCandidateKey
+import pw.janyo.whatanime.utils.isPreviewExpired
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPhase
 import pw.janyo.whatanime.model.SearchState
@@ -29,10 +33,14 @@ class SearchSession(hideAdult: Boolean = false) {
         image: PlatformFile,
         results: List<SearchAnimeResultItem>,
         displayName: String? = null,
+        savedAt: Long? = null,
+        previewExpired: Boolean = false,
     ) {
         if (!isActive(requestId)) return
         rawResults = results.toList()
-        publishResults(mutableState.value.copy(image = image, displayName = displayName))
+        publishResults(mutableState.value.copy(
+            image = image, displayName = displayName, savedAt = savedAt, previewExpired = previewExpired,
+        ))
     }
 
     fun fail(requestId: Long, message: String) {
@@ -40,6 +48,9 @@ class SearchSession(hideAdult: Boolean = false) {
         rawResults = emptyList()
         mutableState.value = mutableState.value.copy(
             phase = SearchPhase.Error,
+            savedAt = null,
+            focusedCandidateKey = null,
+            previewExpired = false,
             results = emptyList(),
             errorMessage = message,
             errorAcknowledged = false,
@@ -67,6 +78,21 @@ class SearchSession(hideAdult: Boolean = false) {
         }
     }
 
+    fun selectCandidate(key: String) {
+        mutableState.update { current ->
+            if (key in candidateKeys(current.results)) current.copy(focusedCandidateKey = key) else current
+        }
+    }
+
+    fun refreshPreviewExpiry(nowMs: Long): Boolean {
+        mutableState.update { current ->
+            if (!current.previewExpired && isPreviewExpired(current.savedAt, nowMs)) {
+                current.copy(previewExpired = true)
+            } else current
+        }
+        return mutableState.value.previewExpired
+    }
+
     fun acknowledgeError(requestId: Long) {
         val current = mutableState.value
         if (current.requestId == requestId && current.errorMessage != null) {
@@ -86,6 +112,7 @@ class SearchSession(hideAdult: Boolean = false) {
                 else -> SearchPhase.Success
             },
             results = visible,
+            focusedCandidateKey = resolveFocusedCandidateKey(visible, current.focusedCandidateKey),
             errorMessage = null,
             errorAcknowledged = false,
         )

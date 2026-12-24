@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
+import pw.janyo.whatanime.ui.theme.appBarColors
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ fun AboutScreen() {
         } catch (_: Exception) { failed = true }
     }
     Scaffold(topBar = { TopAppBar(
+        colors = appBarColors(),
         title = { Text(stringResource(Res.string.action_open_source_license)) },
         navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.ui_back)) } },
     ) }) { padding ->

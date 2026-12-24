@@ -10,6 +10,8 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import pw.janyo.whatanime.model.SearchAnimeResult
 import kotlin.test.*
+import pw.janyo.whatanime.utils.isPreviewExpired
+import pw.janyo.whatanime.utils.searchDedupKey
 
 class AnimationRepositoryTest {
     @Test fun missingOrOversizeInputStopsBeforeCacheAndNetwork() = repositoryTest { f ->
@@ -185,5 +187,61 @@ class AnimationRepositoryTest {
         assertEquals(f.api.quota, f.repository.showQuota(key))
         assertEquals(listOf(key), f.api.quotaKeys)
         assertEquals(2, f.networkChecks)
+    }
+
+    @Test fun networkSearchPersistsAndReturnsSameTimestamp() {
+        var time = 12_345L
+        repositoryTest(now = { time++ }) { f ->
+            val response = f.gateway.search(f.input, false)
+            assertTrue(response.consumedQuota)
+            assertEquals(12_345L, response.savedAt)
+            assertEquals(response.savedAt, f.db.queryAllHistory().single().time)
+        }
+    }
+
+    @Test fun historyHitPreservesOriginalTimestampWithoutUpload() = repositoryTest(now = { 900_000L }) { f ->
+        val id = f.seed(key = searchDedupKey(f.digest, false))
+        f.connected = false
+        val response = f.gateway.search(f.input, false)
+        assertEquals(1_000L, response.savedAt)
+        assertEquals(resultFor("saved").result, response.results)
+        assertFalse(response.consumedQuota)
+        assertEquals(0, f.networkChecks)
+        assertTrue(f.api.modes.isEmpty())
+        val row = f.db.queryAllHistory().single()
+        assertEquals(id, row.id)
+        assertEquals(1_000L, row.time)
+    }
+
+    @Test fun repeatedSearchDoesNotExtendPreviewLifetime() {
+        var time = 7_000L
+        repositoryTest(now = { time }) { f ->
+            val first = f.gateway.search(f.input, false)
+            time += 600_001L
+            val hit = f.gateway.search(f.input, false)
+            assertEquals(7_000L, first.savedAt)
+            assertEquals(first.savedAt, hit.savedAt)
+            assertTrue(isPreviewExpired(hit.savedAt, time))
+            assertFalse(hit.consumedQuota)
+            assertEquals(7_000L, f.db.queryAllHistory().single().time)
+            assertEquals(listOf(false), f.api.modes)
+        }
+    }
+
+    @Test fun differentCropModesKeepIndependentSaveTimes() {
+        var time = 1_000L
+        repositoryTest(now = { time }) { f ->
+            assertEquals(1_000L, f.gateway.search(f.input, false).savedAt)
+            time = 601_000L
+            assertEquals(601_000L, f.gateway.search(f.input, true).savedAt)
+            time++
+            val full = f.gateway.search(f.input, false)
+            val cut = f.gateway.search(f.input, true)
+            assertEquals(1_000L, full.savedAt)
+            assertEquals(601_000L, cut.savedAt)
+            assertTrue(isPreviewExpired(full.savedAt, time))
+            assertFalse(isPreviewExpired(cut.savedAt, time))
+            assertEquals(listOf(false, true), f.api.modes)
+        }
     }
 }

@@ -6,6 +6,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import pw.janyo.whatanime.model.candidateKeys
+import pw.janyo.whatanime.model.resolveFocusedCandidateKey
+import pw.janyo.whatanime.utils.isPreviewExpired
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import pw.janyo.whatanime.base.ComposeViewModel
@@ -15,7 +19,6 @@ import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPreferences
 import pw.janyo.whatanime.repository.HistoryGateway
 import pw.janyo.whatanime.repository.HistoryLookup
-import pw.janyo.whatanime.utils.isVideoExpired
 import whatanime.composeapp.generated.resources.Res
 import whatanime.composeapp.generated.resources.video_play_hint_410
 import kotlin.time.Clock
@@ -62,7 +65,11 @@ class DetailViewModel(
 
     private fun publish(lookup: HistoryLookup) {
         val original = lookup.result.result
-        val visible = if (preferences.hideAdult.value) original.filterNot { it.aniList.adult } else original
+        val visible = when {
+            lookup.legacy -> emptyList()
+            preferences.hideAdult.value -> original.filterNot { it.aniList.adult }
+            else -> original
+        }
         mutableState.value = DetailState(
             historyId = lookup.historyId,
             phase = when {
@@ -73,13 +80,30 @@ class DetailViewModel(
             },
             image = PlatformFile(lookup.cachePath),
             savedAt = lookup.savedAt,
-            results = if (lookup.legacy) emptyList() else visible,
+            results = visible,
+            focusedCandidateKey = resolveFocusedCandidateKey(visible, mutableState.value.focusedCandidateKey),
+            previewExpired = mutableState.value.previewExpired || isPreviewExpired(lookup.savedAt, now()),
         )
+    }
+
+    fun selectCandidate(key: String) {
+        mutableState.update { current ->
+            if (key in candidateKeys(current.results)) current.copy(focusedCandidateKey = key) else current
+        }
+    }
+
+    fun refreshPreviewExpiry(): Boolean {
+        mutableState.update { current ->
+            if (!current.previewExpired && isPreviewExpired(current.savedAt, now())) {
+                current.copy(previewExpired = true)
+            } else current
+        }
+        return mutableState.value.previewExpired
     }
 
     fun playVideo(result: SearchAnimeResultItem) {
         val savedAt = detailState.value.savedAt ?: return
-        if (isVideoExpired(savedAt, now())) {
+        if (refreshPreviewExpiry()) {
             viewModelScope.launch { mutableNotice.value = expiredMessage() }
             return
         }

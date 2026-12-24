@@ -17,7 +17,9 @@ import pw.janyo.whatanime.model.SearchPreferences
 import pw.janyo.whatanime.repository.ImageSearchGateway
 import pw.janyo.whatanime.repository.SearchFailure
 import pw.janyo.whatanime.repository.SearchInputException
+import pw.janyo.whatanime.utils.isPreviewExpired
 import whatanime.composeapp.generated.resources.*
+import kotlin.time.Clock
 
 class MainViewModel(
     private val gateway: ImageSearchGateway,
@@ -25,6 +27,9 @@ class MainViewModel(
     private val playback: PlaybackCoordinator,
     private val quotaRefreshTracker: QuotaRefreshTracker,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val expiredMessage: suspend () -> String = { getString(Res.string.video_play_hint_410) },
+    // failureMessage 保留在最后，兼容调用方的尾随 lambda。
     private val failureMessage: suspend (SearchFailure) -> String = { failure ->
         getString(when (failure) {
             SearchFailure.TooLarge -> Res.string.hint_file_too_large
@@ -34,6 +39,18 @@ class MainViewModel(
         })
     },
 ) : ComposeViewModel() {
+    // 兼容原先按位置传入第六个参数的调用。
+    constructor(
+        gateway: ImageSearchGateway,
+        preferences: SearchPreferences,
+        playback: PlaybackCoordinator,
+        quotaRefreshTracker: QuotaRefreshTracker,
+        savedStateHandle: SavedStateHandle,
+        message: suspend (SearchFailure) -> String,
+    ) : this(gateway, preferences, playback, quotaRefreshTracker, savedStateHandle, failureMessage = message)
+
+    private val mutableNotice = MutableStateFlow("")
+    val notice: StateFlow<String> = mutableNotice.asStateFlow()
     val preferWebp: StateFlow<Boolean> = preferences.preferWebp
     private val session = SearchSession(preferences.hideAdult.value)
     val searchState = session.state
@@ -49,12 +66,16 @@ class MainViewModel(
         // 恢复只保留工作区曾存在的标记；不保存凭据、响应、带 Token 的地址或悬空 Loading。
         savedStateHandle["has_search"] = true
         mutableRestoration.value = false
+        mutableNotice.value = ""
         val cutBorders = preferences.cutBorders.value
         viewModelScope.launch {
             try {
                 val response = gateway.search(imageFile, cutBorders)
                 if (response.consumedQuota) quotaRefreshTracker.markDirty()
-                session.complete(requestId, response.image, response.results, response.displayName)
+                session.complete(
+                    requestId, response.image, response.results, response.displayName,
+                    savedAt = response.savedAt, previewExpired = isPreviewExpired(response.savedAt, now()),
+                )
             } catch (e: CancellationException) {
                 session.cancel(requestId)
                 throw e
@@ -72,5 +93,18 @@ class MainViewModel(
     }
 
     fun acknowledgeError(requestId: Long) = session.acknowledgeError(requestId)
-    fun playVideo(result: SearchAnimeResultItem) { playback.play(result.video) }
+
+    fun acknowledgeNotice() { mutableNotice.value = "" }
+
+    fun selectCandidate(key: String) = session.selectCandidate(key)
+
+    fun refreshPreviewExpiry() { session.refreshPreviewExpiry(now()) }
+
+    fun playVideo(result: SearchAnimeResultItem) {
+        if (session.refreshPreviewExpiry(now())) {
+            viewModelScope.launch { mutableNotice.value = expiredMessage() }
+            return
+        }
+        playback.play(result.video, searchState.value.savedAt)
+    }
 }

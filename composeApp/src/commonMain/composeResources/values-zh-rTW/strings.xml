@@ -4,7 +4,7 @@
     <string name="action_about_janyo">醬油工作室</string>
     <string name="action_about_whatanime">關於WhatAnime</string>
     <string name="action_settings">設置</string>
-    <string name="action_start_search">開始搜索</string>
+    <string name="action_start_search">選擇截圖</string>
     <string name="action_cut_border">搜尋前自動裁剪黑邊</string>
     <string name="settings_summary_cut_border">開啟後會增加檢索耗時，伺服器會先裁剪黑邊，再進行匹配</string>
     <string name="action_open_source_license">開源許可</string>
@@ -31,9 +31,9 @@
     <string name="detail_hint_time">時間：</string>
     <string name="detail_hint_similarity">準確度：</string>
     <string name="video_play_hint_400">無效的參數</string>
-    <string name="video_play_hint_403">無效的令牌</string>
+    <string name="video_play_hint_403">無法存取此預覽</string>
     <string name="video_play_hint_404">文件不存在</string>
-    <string name="video_play_hint_410">令牌已過期，無法播放</string>
+    <string name="video_play_hint_410">預覽已過期，無法播放</string>
     <string name="video_play_hint_500">服務端異常</string>
     <string name="video_play_hint_unknown">未知異常</string>
     <string name="hint_swipe_to_delete">向左滑可以刪除歷史紀錄</string>
@@ -44,8 +44,8 @@
     <string name="hint_search_error">搜索失敗</string>
     <string name="hint_unknown_error">未知錯誤</string>
     <string name="hint_copy_device_id">設備ID已經復制到剪切板中</string>
-    <string name="hint_searching">正在搜索中，請稍後……</string>
-    <string name="hint_select_to_search">點擊搜索按鈕開始</string>
+    <string name="hint_searching">正在尋找相似畫面</string>
+    <string name="hint_select_to_search">從一幀開始</string>
     <string name="hint_copy_done">已複製到剪貼簿</string>
     <string name="settings_group_application">搜尋與顯示</string>
     <string name="settings_title_hide_sex">隱藏敏感結果</string>
@@ -103,8 +103,8 @@
     <string name="ui_search">搜尋</string>
     <string name="ui_retry">重試</string>
     <string name="ui_close">關閉</string>
-    <string name="ui_change_image">更換圖片</string>
-    <string name="ui_image_limit">選擇動畫截圖，檔案大小不超過 25 MiB。</string>
+    <string name="ui_change_image">換圖</string>
+    <string name="ui_image_limit">選擇動畫截圖，最大 25 MiB</string>
     <string name="ui_current_image">目前檢索圖片</string>
     <string name="ui_image_unavailable">快取圖片已無法讀取。</string>
     <string name="ui_filtered_empty">搜尋結果已被成人內容過濾設定隱藏。</string>
@@ -153,4 +153,35 @@
     <string name="ui_delete_selected">刪除所選紀錄</string>
     <string name="ui_delete_selected_title">刪除選取的 %1$d 筆紀錄？</string>
     <string name="ui_batch_delete_failed">%1$d 筆紀錄未能刪除，請重試。</string>
+    <string name="ui_change_image_a11y">更換搜尋截圖</string>
+    <string name="ui_original_image">原圖</string>
+    <string name="ui_candidate_image">候選</string>
+    <string name="ui_comparing">對照中</string>
+    <string name="ui_preview_expired_title">預覽已過期</string>
+    <string name="ui_preview_expired_desc">仍可查看番名、集數和時間點</string>
+    <string name="ui_candidate_count_one">1 條候選</string>
+    <string name="ui_candidate_count_other">%1$d 條候選</string>
+    <string name="ui_saved_today">今天 %1$s</string>
+    <string name="ui_saved_yesterday">昨天 %1$s</string>
+    <string name="ui_saved_same_year">%1$s月%2$s日 %3$s</string>
+    <string name="ui_saved_other_year">%1$s-%2$s-%3$s %4$s</string>
+    <string name="ui_view_original_fullscreen">全螢幕檢視原圖</string>
+    <string name="ui_original_unavailable">原圖不可用</string>
+    <string name="ui_focus_candidate">對照這條候選</string>
+    <string name="ui_a11y_time_point">時間點 %1$s</string>
+    <string name="ui_a11y_time_range">時間段 %1$s 至 %2$s</string>
+    <string name="drawer_api_quota_donate_sponsors" translatable="false">GitHub</string>
+    <string name="drawer_api_quota_donate_patreon" translatable="false">Patreon</string>
+    <string name="drawer_api_quota_priority_free" translatable="false">free</string>
+    <string name="history_hint_ani_list_id" translatable="false">AniList ID: </string>
+    <string name="detail_hint_ani_list_id" translatable="false">AniList ID: </string>
+    <string name="detail_hint_my_anime_list_id" translatable="false">MyAnimeList ID: </string>
+    <string name="settings_title_about_google_play" translatable="false">Google Play Store</string>
+    <string name="settings_summary_about_google_play" translatable="false">https://play.google.com/store/apps/details?id=pw.janyo.whatanime</string>
+    <string name="settings_link_about_google_play" translatable="false">https://play.google.com/store/apps/details?id=pw.janyo.whatanime</string>
+    <string name="settings_title_about_app_store" translatable="false">App Store</string>
+    <string name="settings_summary_about_app_store" translatable="false">https://apps.apple.com/us/app/whatanime/id6748246489</string>
+    <string name="settings_link_about_app_store" translatable="false">https://apps.apple.com/us/app/whatanime/id6748246489</string>
+    <string name="array_night_mode_material_you" translatable="false">Material You</string>
+    <string name="title_activity_main" translatable="false">WhatAnime</string>
 </resources>

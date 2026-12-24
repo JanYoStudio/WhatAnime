@@ -25,7 +25,7 @@ fun <T> SwipeToDeleteContainer(item: T, enabled: Boolean = true, onDelete: (T) -
         state = state, enableDismissFromStartToEnd = false, gesturesEnabled = enabled,
         backgroundContent = {
             // 背景始终铺在卡片下面，拖动刚开始即可露出，不等跨过删除阈值。
-            Box(Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium)
+            Box(Modifier.fillMaxSize().clip(MaterialTheme.shapes.small)
                 .background(if (enabled) MaterialTheme.colorScheme.errorContainer else Color.Transparent)) {
                 if (enabled) Icon(
                     Icons.Default.Delete, stringResource(Res.string.hint_swipe_to_delete),

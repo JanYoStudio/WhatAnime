@@ -17,6 +17,7 @@ data class ImageSearchOutput(
     val results: List<SearchAnimeResultItem>,
     val consumedQuota: Boolean = true,
     val displayName: String? = null,
+    val savedAt: Long? = null,
 )
 
 enum class SearchFailure { TooLarge, FileUnavailable, CacheUnavailable, SearchFailed }

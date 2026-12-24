@@ -15,4 +15,7 @@ data class SearchState(
     val errorMessage: String? = null,
     val errorAcknowledged: Boolean = false,
     val displayName: String? = null,
+    val savedAt: Long? = null,
+    val focusedCandidateKey: String? = null,
+    val previewExpired: Boolean = false,
 )

@@ -5,8 +5,13 @@ fun searchDedupKey(contentMd5: String, cutBorders: Boolean): String =
 
 internal fun normalizeCachePath(path: String): String = path.replace('\\', '/')
 
+const val PREVIEW_TTL_MILLIS: Long = 600_000L
+
+fun isPreviewExpired(savedAt: Long?, now: Long): Boolean =
+    savedAt != null && isVideoExpired(savedAt, now)
+
 fun isVideoExpired(savedAt: Long, now: Long): Boolean =
-    savedAt <= Long.MAX_VALUE - 600_000L && now > savedAt + 600_000L
+    savedAt <= Long.MAX_VALUE - PREVIEW_TTL_MILLIS && now > savedAt + PREVIEW_TTL_MILLIS
 
 /** 只清理管理目录的直接子文件；传入的引用已在平台层统一恢复为当前缓存路径。 */
 fun canDeleteCache(path: String, directory: String, referencedPaths: List<String>): Boolean {

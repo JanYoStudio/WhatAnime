@@ -1,155 +1,226 @@
 package pw.janyo.whatanime.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
-import coil3.compose.SubcomposeAsyncImage
-import coil3.request.CachePolicy
-import coil3.request.ImageRequest
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.path
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import pw.janyo.whatanime.LocalLayoutSpec
 import pw.janyo.whatanime.model.SearchAnimeResultItem
-import pw.janyo.whatanime.utils.nameOrNull
+import pw.janyo.whatanime.ui.theme.tabularNumbers
+import pw.janyo.whatanime.utils.SavedTimeKind
+import pw.janyo.whatanime.utils.formatCompactTimeRange
+import pw.janyo.whatanime.utils.savedTimeParts
 import whatanime.composeapp.generated.resources.*
+import kotlin.time.Clock
 
-private val cacheFileNamePattern = Regex("[0-9a-fA-F]{32}")
-
-internal fun visibleOriginalFileName(fileName: String?): String? =
-    fileName?.trim()?.takeIf { it.isNotEmpty() && !cacheFileNamePattern.matches(it) }
+internal fun candidateKeys(results: List<SearchAnimeResultItem>): List<String> =
+    pw.janyo.whatanime.model.candidateKeys(results)
 
 @Composable
-fun OriginalImageCard(
-    image: PlatformFile,
-    loading: Boolean,
+internal fun SearchWorkspace(
+    preferWebp: Boolean,
+    image: PlatformFile?,
+    results: List<SearchAnimeResultItem>,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
     imageCacheSalt: Long = 0L,
-    displayName: String? = null,
-) {
-    var unavailable by remember(image, imageCacheSalt) { mutableStateOf(false) }
-    val context = LocalPlatformContext.current
-    val request = remember(context, image, imageCacheSalt) {
-        ImageRequest.Builder(context).data(image).diskCachePolicy(CachePolicy.DISABLED).apply {
-            if (imageCacheSalt != 0L) memoryCacheKey("${image.path}#$imageCacheSalt")
-        }.build()
-    }
-    val fileName = displayName ?: key(image, imageCacheSalt) {
-        produceState<String?>(null) {
-            value = withContext(Dispatchers.IO) { image.nameOrNull() }
-        }.value
-    }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.padding(12.dp)) {
-            val preview: @Composable () -> Unit = {
-                SubcomposeAsyncImage(
-                    model = request, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(112.dp, 63.dp).clip(MaterialTheme.shapes.small),
-                    error = { Icon(Icons.Outlined.BrokenImage, null) },
-                    onError = { unavailable = true }, onSuccess = { unavailable = false },
-                )
-            }
-            val caption: @Composable () -> Unit = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(Res.string.ui_current_image), style = MaterialTheme.typography.labelMedium)
-                    visibleOriginalFileName(fileName)?.let { name ->
-                        Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (unavailable) Text(stringResource(Res.string.ui_image_unavailable), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (maxWidth < 336.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                preview(); caption()
-            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                preview()
-                Box(Modifier.weight(1f)) { caption() }
-            }
-        }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-    }
-}
-
-internal fun candidateKeys(results: List<SearchAnimeResultItem>): List<String> {
-    val occurrences = mutableMapOf<String, Int>()
-    return results.map { item ->
-        val base = "${item.aniList.id ?: 0}|${item.fileName}|${item.from}|${item.to}|${item.image}"
-        val occurrence = occurrences[base] ?: 0
-        occurrences[base] = occurrence + 1
-        "$base#$occurrence"
-    }
-}
-
-@Composable
-fun SearchWorkspace(
-    preferWebp: Boolean, imageCacheSalt: Long = 0L, displayName: String? = null,
-    image: PlatformFile?, results: List<SearchAnimeResultItem>, loading: Boolean,
-    listState: LazyListState, modifier: Modifier = Modifier, bottomSpace: androidx.compose.ui.unit.Dp = 16.dp,
-    status: @Composable () -> Unit, onPlay: (SearchAnimeResultItem) -> Unit,
-    onMenu: (SearchAnimeResultItem) -> Unit, overlay: @Composable BoxScope.() -> Unit = {},
+    savedAt: Long? = null,
+    focusedCandidateKey: String? = null,
+    previewExpired: Boolean = false,
+    onSelect: (String) -> Unit,
+    onPlay: (SearchAnimeResultItem) -> Unit,
+    status: @Composable () -> Unit,
 ) {
     val layout = LocalLayoutSpec.current
+    // 双栏列表没有顶部对照项，独立记录滚动位置，避免旋转后按候选键把单栏首项挤出屏幕。
+    val dualListState = rememberLazyListState()
     val keys = remember(results) { candidateKeys(results) }
-    val list: @Composable (Modifier, Boolean) -> Unit = { childModifier, dual ->
-        LazyColumn(
-            childModifier, state = listState,
-            contentPadding = PaddingValues(top = 8.dp, bottom = bottomSpace),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (image != null && !dual && layout.stickyImage) {
-                stickyHeader(key = "original") {
-                    Box(Modifier.background(MaterialTheme.colorScheme.surface).padding(bottom = 8.dp)) {
-                        OriginalImageCard(image, loading, imageCacheSalt, displayName)
-                    }
-                }
-            } else item(key = "original") {
-                if (image != null && !dual) OriginalImageCard(image, loading, imageCacheSalt, displayName)
-            }
-            item(key = "status") { if (!dual) status() }
-            if (loading) items(3) {
-                ElevatedCard(Modifier.fillMaxWidth().height(112.dp)) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest))
-                }
-            }
-            itemsIndexed(results, key = { index, _ -> keys[index] }) { _, result ->
-                SearchResultItem(result, preferWebp, onPlay = { onPlay(result) }, onClick = { onMenu(result) })
-            }
+    val hasHourTimestamp = previewExpired && remember(results) {
+        results.any { item ->
+            formatCompactTimeRange(item.from, item.to)?.let { range ->
+                range.startText.length > 5 || (range.endText?.length ?: 0) > 5
+            } == true
         }
     }
-    if (layout.dualPane) {
-        Row(modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = bottomSpace),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    if (image != null) OriginalImageCard(image, loading, imageCacheSalt, displayName)
+    val timeColumnMinWidth = if (hasHourTimestamp) 72.dp else 56.dp
+    val focused = results.getOrNull(keys.indexOf(focusedCandidateKey)) ?: results.firstOrNull()
+    val menuOpen = remember(image, imageCacheSalt) { mutableStateOf(false) }
+    var menuItem by remember(image, imageCacheSalt) { mutableStateOf<SearchAnimeResultItem?>(null) }
+    var originalOpen by remember(image, imageCacheSalt) { mutableStateOf(false) }
+    val openOriginal = {
+        menuOpen.value = false
+        originalOpen = true
+    }
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(modifier) {
+        val isShort = !layout.stickyImage
+        val shortDual = isShort && maxWidth >= 520.dp
+        val dual = shortDual || layout.dualPane
+        val maxImageHeight = when {
+            shortDual -> 140.dp
+            isShort -> 128.dp
+            else -> Dp.Infinity
+        }
+        val maxHeroHeight = when {
+            shortDual -> 160.dp
+            isShort -> 136.dp
+            else -> 240.dp
+        }
+        val header: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!previewExpired && focused != null) {
+                    Comparison(image, imageCacheSalt, openOriginal, focused, preferWebp, maxImageHeight) {
+                        onPlay(focused)
+                    }
+                } else {
+                    if (image != null) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            OriginalImage(image, imageCacheSalt, hero = true, openOriginal,
+                                Modifier.heightIn(max = maxHeroHeight).aspectRatio(16f / 9f))
+                        }
+                    }
+                    if (previewExpired && savedAt != null && results.isNotEmpty()) {
+                        ExpirySummary(savedAt, results.size)
+                    }
                     status()
                 }
-                overlay()
             }
-            list(Modifier.weight(1f).fillMaxHeight(), true)
         }
-    } else Box(modifier.padding(horizontal = 16.dp)) {
-        list(Modifier.fillMaxSize(), false)
-        overlay()
+        val list: @Composable (Modifier) -> Unit = { listModifier ->
+            LazyColumn(
+                listModifier, state = if (dual) dualListState else listState,
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (!dual) item(key = "header") {
+                    header()
+                    if (results.isNotEmpty()) ResultDivider()
+                }
+                itemsIndexed(results, key = { index, _ -> keys[index] }) { index, result ->
+                    val openMenu = {
+                        originalOpen = false
+                        menuItem = result
+                        menuOpen.value = true
+                    }
+                    if (previewExpired) {
+                        ExpiredResultItem(result, openMenu, timeColumnMinWidth)
+                    } else {
+                        SearchResultItem(
+                            result, preferWebp, keys[index] == focusedCandidateKey,
+                            onPlay = { onPlay(result) },
+                            onFocus = {
+                                onSelect(keys[index])
+                                if (!dual && listState.firstVisibleItemIndex > 0) {
+                                    scope.launch { listState.animateScrollToItem(0) }
+                                }
+                            },
+                            onMenu = openMenu,
+                        )
+                    }
+                    ResultDivider()
+                }
+            }
+        }
+        if (dual) {
+            val left = if (shortDual) maxWidth * 0.42f else minOf(maxWidth * 0.45f, 440.dp)
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(left).fillMaxHeight().verticalScroll(rememberScrollState())) { header() }
+                list(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else list(Modifier.fillMaxSize())
     }
+    BuildBottomSheet(
+        LocalUriHandler.current, LocalPlatformContext.current, menuOpen,
+        menuItem?.takeIf { it in results }, allowPlayVideo = !previewExpired, onPlayVideo = onPlay,
+    )
+    if (originalOpen && image != null) OriginalImageDialog(image, imageCacheSalt) { originalOpen = false }
+}
+
+@Composable
+private fun ResultDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun Comparison(
+    image: PlatformFile?, imageCacheSalt: Long, onOpen: () -> Unit,
+    result: SearchAnimeResultItem, preferWebp: Boolean, maxImageHeight: Dp, onPlay: () -> Unit,
+) {
+    val tile = Modifier.heightIn(max = maxImageHeight).aspectRatio(16f / 9f)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OriginalImage(image, imageCacheSalt, hero = false, onOpen, tile)
+            Text(stringResource(Res.string.ui_original_image), style = MaterialTheme.typography.labelMedium)
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            CandidateImage(result, preferWebp, onPlay, tile.clip(MaterialTheme.shapes.small))
+            Text(stringResource(Res.string.ui_candidate_image), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            ResultTitle(result)
+            val subtitle = result.subtitle()
+            if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium.tabularNumbers,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val similarityA11y = stringResource(Res.string.ui_similarity, result.percentage)
+        Text(result.percentage, modifier = Modifier.semantics { contentDescription = similarityA11y },
+            style = MaterialTheme.typography.headlineSmall.tabularNumbers,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ExpirySummary(savedAt: Long, count: Int) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.primaryContainer) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Outlined.Schedule, null, Modifier.size(28.dp), tint = colors.primary)
+            Column {
+                Text(stringResource(Res.string.ui_preview_expired_title), style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold, color = colors.onPrimaryContainer)
+                Text(stringResource(Res.string.ui_preview_expired_desc), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onPrimaryContainer.copy(alpha = 0.80f))
+            }
+        }
+    }
+    val parts = savedTimeParts(savedAt, Clock.System.now().toEpochMilliseconds())
+    val time = with(parts) {
+        when (kind) {
+            SavedTimeKind.Today -> stringResource(Res.string.ui_saved_today, timeText)
+            SavedTimeKind.Yesterday -> stringResource(Res.string.ui_saved_yesterday, timeText)
+            SavedTimeKind.SameYear -> stringResource(Res.string.ui_saved_same_year, monthText, dayText, timeText)
+            SavedTimeKind.OtherYear -> stringResource(Res.string.ui_saved_other_year, year.toString(), monthPadded, dayPadded, timeText)
+        }
+    }
+    val matches = if (count == 1) stringResource(Res.string.ui_candidate_count_one)
+        else stringResource(Res.string.ui_candidate_count_other, count)
+    Text("$time · $matches", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.tabularNumbers)
 }
 
 @Composable

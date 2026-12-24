@@ -45,6 +45,7 @@ class AnimationRepository(
     private val apiKey: () -> String = { Configure.apiKey },
     private val detectMimeType: (PlatformFile) -> String? = { it.mimeType()?.toString() },
     internal val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : HistoryGateway, QuotaGateway {
     private val mutableHistoryVersion = MutableStateFlow(0L)
     override val historyVersion = mutableHistoryVersion.asStateFlow()
@@ -94,18 +95,19 @@ class AnimationRepository(
             val history = historyService.queryHistoryByOriginPath(key)
             if (history != null) {
                 val data = Json.decodeFromString<SearchAnimeResult>(history.result)
-                return ImageSearchOutput(cachedImage, data.result, consumedQuota = false, displayName = displayName)
+                return ImageSearchOutput(cachedImage, data.result, consumedQuota = false, displayName = displayName, savedAt = history.time)
             }
             checkNetwork()
             val data = upload(image, cachedImage, displayName.orEmpty(), cutBorders)
             if (data.error.isNotBlank()) throw IllegalStateException()
-            val row = historyRow(key, cachedImage.absolutePath(), data)
+            val savedAt = now()
+            val row = historyRow(key, cachedImage.absolutePath(), data, savedAt)
             cacheStateMutex.withLock {
                 historyService.saveHistory(row)
                 mutableHistoryVersion.update { it + 1 }
                 savedVersion = historyVersion.value
             }
-            return ImageSearchOutput(cachedImage, data.result, consumedQuota = true, displayName = displayName)
+            return ImageSearchOutput(cachedImage, data.result, consumedQuota = true, displayName = displayName, savedAt = savedAt)
         } finally {
             withContext(NonCancellable) {
                 cacheStateMutex.withLock {
@@ -153,11 +155,11 @@ class AnimationRepository(
         else searchApi.searchNoCut(multipart, key = apiKey())
     }
 
-    private suspend fun historyRow(key: String, path: String, data: SearchAnimeResult) = AnimationHistory().apply {
+    private suspend fun historyRow(key: String, path: String, data: SearchAnimeResult, savedAt: Long) = AnimationHistory().apply {
         originPath = key
         cachePath = path
         result = Json.encodeToString(data)
-        time = Clock.System.now().toEpochMilliseconds()
+        time = savedAt
         val first = data.result.firstOrNull()
         if (first == null) {
             title = getString(Res.string.hint_no_result)

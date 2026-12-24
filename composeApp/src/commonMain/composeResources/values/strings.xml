@@ -6,7 +6,7 @@
     <string name="action_about_whatanime">WhatAnime</string>
     <string name="action_history">History</string>
     <string name="action_settings">Settings</string>
-    <string name="action_start_search">Start Search</string>
+    <string name="action_start_search">Choose screenshot</string>
     <string name="action_cut_border">Auto-crop black borders before search</string>
     <string name="settings_summary_cut_border">Turning this on may slow searches because the server crops black borders before matching</string>
     <string name="action_open_source_license">Open Source License</string>
@@ -41,17 +41,17 @@
     <string name="history_hint_ani_list_id" translatable="false">AniList ID: </string>
     <string name="history_hint_similarity">Similarity: </string>
 
-    <string name="detail_hint_native_title">Title: %1$d</string>
-    <string name="detail_hint_episode">Episode: %1$d</string>
+    <string name="detail_hint_native_title">Title: %1$s</string>
+    <string name="detail_hint_episode">Episode: %1$s</string>
     <string name="detail_hint_time">Time: </string>
     <string name="detail_hint_ani_list_id" translatable="false">AniList ID: </string>
     <string name="detail_hint_my_anime_list_id" translatable="false">MyAnimeList ID: </string>
     <string name="detail_hint_similarity">Similarity: </string>
 
     <string name="video_play_hint_400">Invalid url param</string>
-    <string name="video_play_hint_403">Invalid token</string>
+    <string name="video_play_hint_403">Access to this preview was denied</string>
     <string name="video_play_hint_404">File not found</string>
-    <string name="video_play_hint_410">Token expired, can`t play</string>
+    <string name="video_play_hint_410">Preview expired and can no longer be played</string>
     <string name="video_play_hint_500">Server error</string>
     <string name="video_play_hint_unknown">Unknown Error</string>
 
@@ -63,8 +63,8 @@
     <string name="hint_search_error">Search failed</string>
     <string name="hint_unknown_error">Unknown error</string>
     <string name="hint_copy_device_id">Device ID has been copied to clipboard</string>
-    <string name="hint_searching">Searching…</string>
-    <string name="hint_select_to_search">Click the search button to start your search</string>
+    <string name="hint_searching">Finding matching scenes…</string>
+    <string name="hint_select_to_search">Start from a single frame</string>
     <string name="hint_no_browser">Please install a browser first</string>
     <string name="hint_show_animation_detail">Do you want to view more details about %1$s ?</string>
     <string name="hint_data_convert_no_detail_in_history">Because of a change in the data structure, you can no longer view information about the record, please delete the record</string>
@@ -125,8 +125,8 @@
     <string name="ui_search">Search</string>
     <string name="ui_retry">Retry</string>
     <string name="ui_close">Close</string>
-    <string name="ui_change_image">Change image</string>
-    <string name="ui_image_limit">Choose an anime screenshot, up to 25 MiB.</string>
+    <string name="ui_change_image">Change</string>
+    <string name="ui_image_limit">Choose an anime screenshot, up to 25 MiB</string>
     <string name="ui_current_image">Current search image</string>
     <string name="ui_image_unavailable">The saved image is unavailable.</string>
     <string name="ui_filtered_empty">Results are hidden by your adult-content filter.</string>
@@ -175,4 +175,21 @@
     <string name="ui_delete_selected">Delete selected records</string>
     <string name="ui_delete_selected_title">Delete selected records (%1$d)?</string>
     <string name="ui_batch_delete_failed">Not deleted: %1$d. Please try again.</string>
+    <string name="ui_change_image_a11y">Choose another screenshot</string>
+    <string name="ui_original_image">Original</string>
+    <string name="ui_candidate_image">Match</string>
+    <string name="ui_comparing">Comparing</string>
+    <string name="ui_preview_expired_title">Preview expired</string>
+    <string name="ui_preview_expired_desc">Title, episode, and timestamp are still available</string>
+    <string name="ui_candidate_count_one">1 match</string>
+    <string name="ui_candidate_count_other">%1$d matches</string>
+    <string name="ui_saved_today">Today %1$s</string>
+    <string name="ui_saved_yesterday">Yesterday %1$s</string>
+    <string name="ui_saved_same_year">%1$s/%2$s %3$s</string>
+    <string name="ui_saved_other_year">%1$s-%2$s-%3$s %4$s</string>
+    <string name="ui_view_original_fullscreen">View original image fullscreen</string>
+    <string name="ui_original_unavailable">Original image unavailable</string>
+    <string name="ui_focus_candidate">Compare this match</string>
+    <string name="ui_a11y_time_point">Timestamp %1$s</string>
+    <string name="ui_a11y_time_range">From %1$s to %2$s</string>
 </resources>

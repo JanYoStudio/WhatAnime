@@ -2,6 +2,7 @@
 
 - 成文日期：2026-10-05
 - 状态：**整体设计已确认，1.10.0 的 P0、P1 生产代码已实施。Android Debug 构建与 Android JVM 共享单元测试通过，iOS 运行时与真机行为待 TestFlight 实测**。
+- 演进关系：[晴窗 × 夜映 UI 设计](2026-12-24-qingchuang-yeying-ui-design.md) 承接本文的基础导航与自适应骨架。视觉系统、搜索与详情交互、预览过期及布局细节以新设计为准。
 - 适用平台：Android、iOS；共享实现以 Compose Multiplatform + Material 3 为基础。
 - 配套规范：[界面布局与交互规范](2026-10-05-ui-layout-ui-spec.md)。UI 规范由 Gemini 主导；本文在源码复核后补齐状态、导航、生命周期、数据及验证契约。两份文档共同构成整体方案，不另行维护重复的布局方案。
 - 文档规则：[文档索引与规范](../README.md)。实施顺序及验证范围见[实施计划](2026-10-05-ui-layout-implementation-plan.md)。

@@ -10,4 +10,6 @@ data class DetailState(
     val image: PlatformFile? = null,
     val savedAt: Long? = null,
     val results: List<SearchAnimeResultItem> = emptyList(),
+    val focusedCandidateKey: String? = null,
+    val previewExpired: Boolean = false,
 )

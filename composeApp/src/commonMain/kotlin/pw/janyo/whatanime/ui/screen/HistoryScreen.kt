@@ -1,30 +1,33 @@
 package pw.janyo.whatanime.ui.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import pw.janyo.whatanime.ui.components.HistoryEmptyState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.vinceglb.filekit.PlatformFile
+import kotlin.time.Clock
 import kotlinx.coroutines.launch
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.getString
@@ -32,16 +35,19 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import pw.janyo.whatanime.model.ReadOnlyAnimationHistory
+import pw.janyo.whatanime.ui.components.HistoryEmptyState
 import pw.janyo.whatanime.ui.components.SwipeToDeleteContainer
 import pw.janyo.whatanime.ui.components.WorkspaceMessage
+import pw.janyo.whatanime.ui.components.focusBackground
 import pw.janyo.whatanime.ui.navigation.LocalNavController
 import pw.janyo.whatanime.ui.navigation.RouteDetail
+import pw.janyo.whatanime.ui.theme.appBarColors
+import pw.janyo.whatanime.ui.theme.tabularNumbers
+import pw.janyo.whatanime.utils.RelativeTimeKind
 import pw.janyo.whatanime.utils.formatDecimal
 import pw.janyo.whatanime.utils.relativeTimeParts
-import pw.janyo.whatanime.utils.RelativeTimeKind
 import pw.janyo.whatanime.viewmodel.HistoryViewModel
 import whatanime.composeapp.generated.resources.*
-import kotlin.time.Clock
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +80,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
                 // 全选操作独立成行并允许换行，确保窄屏大字下 X、计数及删除仍可见。
                 Column {
                     TopAppBar(
+                        colors = appBarColors(),
                         title = { Text(stringResource(Res.string.ui_selected_count, state.selectedIds.size)) },
                         navigationIcon = { IconButton(onClick = vm::exitSelection) {
                             Icon(Icons.Outlined.Close, stringResource(Res.string.ui_exit_selection))
@@ -92,7 +99,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
                     }
                 }
             } else {
-                TopAppBar(title = { Text(stringResource(Res.string.title_activity_history)) }, actions = {
+                TopAppBar(colors = appBarColors(), title = { Text(stringResource(Res.string.title_activity_history)) }, actions = {
                     IconButton(onClick = vm::refresh, enabled = !state.loading && !busy) {
                         Icon(Icons.Outlined.Refresh, stringResource(Res.string.ui_refresh_history))
                     }
@@ -106,7 +113,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
                 val emptyMinHeight = (maxHeight - 32.dp).coerceAtLeast(0.dp)
                 LazyColumn(
                     state = listState, modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     if (state.list.isEmpty()) item {
                         when {
@@ -119,7 +126,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
                         SwipeToDeleteContainer(item = item, enabled = !state.selectionMode && !state.loading && confirmation == null && !busy, onDelete = {
                             if (confirmation == null && !busy) confirmation = HistoryDeleteConfirmation(setOf(it.id), title = it.title)
                         }) {
-                            HistoryCard(
+                            HistoryRow(
                                 item, enabled = item.id !in state.deletingIds,
                                 selectionMode = state.selectionMode, selected = item.id in state.selectedIds,
                                 onLongClick = { if (state.selectionMode) vm.toggleSelection(item.id) else vm.beginSelection(item.id) },
@@ -130,6 +137,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
                                 },
                             )
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -153,25 +161,22 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
 private data class HistoryDeleteConfirmation(val ids: Set<Int>, val title: String = "", val batch: Boolean = false)
 
 @Composable
-private fun HistoryCard(
+private fun HistoryRow(
     history: ReadOnlyAnimationHistory, enabled: Boolean,
     selectionMode: Boolean, selected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth().combinedClickable(
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).focusBackground(selected).combinedClickable(
             enabled = enabled, role = if (selectionMode) Role.Checkbox else Role.Button,
             onLongClickLabel = stringResource(Res.string.ui_select_history),
             onLongClick = onLongClick, onClick = onClick,
         ).semantics { if (selectionMode) toggleableState = ToggleableState(selected) },
-        colors = CardDefaults.elevatedCardColors(containerColor = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
-        BoxWithConstraints(Modifier.padding(12.dp)) {
-            val vertical = maxWidth < 336.dp || (LocalDensity.current.fontScale >= 1.5f && maxWidth < 376.dp)
-            val image: @Composable (Modifier) -> Unit = { modifier ->
-                Box(modifier.aspectRatio(16f / 9f)) {
+        BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) {
+            val vertical = maxWidth < 240.dp || (LocalDensity.current.fontScale >= 1.5f && maxWidth < 376.dp)
+            val image: @Composable () -> Unit = {
+                Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(10.dp))) {
                     AsyncImage(
                         PlatformFile(history.cachePath), null,
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -186,15 +191,20 @@ private fun HistoryCard(
             val info: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(history.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(relativeTime(history.time), style = MaterialTheme.typography.bodySmall)
+                    Text(relativeTime(history.time), style = MaterialTheme.typography.bodySmall.tabularNumbers, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!history.isOldData) Text(
                         stringResource(Res.string.ui_similarity, "${formatDecimal(history.similarity * 100, 1)}%"),
-                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge.tabularNumbers, color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
-            if (vertical) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { image(Modifier.fillMaxWidth()); info(Modifier.fillMaxWidth()) }
-            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { image(Modifier.width(128.dp)); info(Modifier.weight(1f)) }
+            if (vertical) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                image()
+                info(Modifier.fillMaxWidth())
+            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                image()
+                info(Modifier.weight(1f))
+            }
         }
     }
 }

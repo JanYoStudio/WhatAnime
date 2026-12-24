@@ -2,6 +2,7 @@ package pw.janyo.whatanime.viewmodel
 
 import androidx.lifecycle.viewModelScope
 import io.github.vinceglb.filekit.PlatformFile
+import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,12 +16,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
+import pw.janyo.whatanime.model.PlaybackPhase
 import pw.janyo.whatanime.model.QuotaRefreshTracker
 import pw.janyo.whatanime.model.AniListTitleResult
 import pw.janyo.whatanime.model.SearchAniListResult
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPhase
 import pw.janyo.whatanime.model.SearchPreferences
+import pw.janyo.whatanime.model.candidateKeys
 import pw.janyo.whatanime.repository.ImageSearchGateway
 import pw.janyo.whatanime.repository.ImageSearchOutput
 import pw.janyo.whatanime.repository.SearchInputException
@@ -263,6 +266,184 @@ class MainViewModelTest {
             assertEquals(listOf("https://example.invalid/video?lang=ja&size=l#p"), driver.urls)
             assertEquals(1, driver.plays)
         } finally { playback.dispose(); vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    private class PreviewScenario {
+        var time = 601_000L
+        var calls = 0
+        val preferences = SearchPreferences()
+        val driver = RecordingPlaybackDriver()
+        val playback = PlaybackCoordinator({ driver }, { time })
+        val tracker = QuotaRefreshTracker()
+        var respond: suspend (PlatformFile) -> ImageSearchOutput = { error("未设置搜索响应") }
+        val vm = MainViewModel(
+            ImageSearchGateway { file, _ ->
+                calls++
+                respond(file)
+            },
+            preferences, playback, tracker,
+            now = { time }, expiredMessage = { "已过期" }, failureMessage = { it.name },
+        )
+    }
+
+    private fun previewTest(block: PreviewScenario.(() -> Unit) -> Unit) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val scenario = PreviewScenario()
+            try {
+                scenario.block { runCurrent() }
+            } finally {
+                scenario.vm.viewModelScope.cancel()
+                scenario.playback.dispose()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun expiredHistoryHitImmediatelyPublishesExpiredWorkspace() = previewTest { drain ->
+        time = 601_001L
+        val rows = listOf(candidate())
+        respond = { ImageSearchOutput(it, rows, consumedQuota = false, savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        val state = vm.searchState.value
+        assertEquals(SearchPhase.Success, state.phase)
+        assertEquals(1_000L, state.savedAt)
+        assertTrue(state.previewExpired)
+        assertEquals(image, state.image)
+        assertEquals(rows, state.results)
+        assertEquals(candidateKeys(rows).single(), state.focusedCandidateKey)
+        assertFalse(tracker.dirty.value)
+        assertEquals("", vm.notice.value)
+    }
+
+    @Test fun freshSearchPassesSaveTimeToPlayback() = previewTest { drain ->
+        val row = candidate()
+        respond = { ImageSearchOutput(it, listOf(row), savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        assertFalse(vm.searchState.value.previewExpired)
+        vm.playVideo(row)
+        assertEquals(1, driver.plays)
+        assertFalse(playback.expiredNotice.value)
+        // 只有协调器收到首次保存时间，跨过边界后独立重试才会被拒绝。
+        time++
+        assertFalse(playback.retry())
+        assertTrue(playback.expiredNotice.value)
+        assertEquals(1, driver.plays)
+    }
+
+    @Test fun playAfterDeadlineShowsNoticeWithoutStartingPlayer() = previewTest { drain ->
+        val row = candidate()
+        respond = { ImageSearchOutput(it, listOf(row), savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        assertFalse(vm.searchState.value.previewExpired)
+        time++
+        vm.playVideo(row)
+        drain()
+        assertTrue(vm.searchState.value.previewExpired)
+        assertEquals(0, driver.plays)
+        assertTrue(driver.urls.isEmpty())
+        assertEquals(PlaybackPhase.Closed, playback.state.value.phase)
+        assertFalse(playback.expiredNotice.value)
+        assertEquals("已过期", vm.notice.value)
+        vm.acknowledgeNotice()
+        assertEquals("", vm.notice.value)
+    }
+
+    @Test fun manualExpiryRefreshKeepsSearchResultsAndFocus() = previewTest { drain ->
+        val rows = listOf(candidate(), candidate().copy(fileName = "B"))
+        respond = { ImageSearchOutput(it, rows, consumedQuota = false, savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        vm.selectCandidate(candidateKeys(rows).last())
+        val before = vm.searchState.value
+        vm.refreshPreviewExpiry()
+        assertFalse(vm.searchState.value.previewExpired)
+        time++
+        vm.refreshPreviewExpiry()
+        drain()
+        assertEquals(before.copy(previewExpired = true), vm.searchState.value)
+        assertEquals(1, calls)
+        assertFalse(tracker.dirty.value)
+        assertEquals("", vm.notice.value)
+    }
+
+    @Test fun selectionAndPreferenceChangesDoNotRepeatSearch() = previewTest { drain ->
+        val rows = listOf(candidate(), candidate(true).copy(fileName = "B"), candidate().copy(fileName = "C"))
+        val keys = candidateKeys(rows)
+        respond = { ImageSearchOutput(it, rows, consumedQuota = false, savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        vm.selectCandidate(keys[2])
+        preferences.setHideAdult(true)
+        drain()
+        assertEquals(listOf(rows[0], rows[2]), vm.searchState.value.results)
+        assertEquals(keys[2], vm.searchState.value.focusedCandidateKey)
+        preferences.setHideAdult(false)
+        drain()
+        vm.selectCandidate(keys[1])
+        assertEquals(keys[1], vm.searchState.value.focusedCandidateKey)
+        preferences.setHideAdult(true)
+        drain()
+        assertEquals(keys[0], vm.searchState.value.focusedCandidateKey)
+        assertEquals(1, calls)
+        assertEquals(0, driver.plays)
+        assertFalse(tracker.dirty.value)
+    }
+
+    @Test fun replacementSearchClearsPreviousExpiryAndNotice() = previewTest { drain ->
+        val replacement = PlatformFile("replacement.png")
+        val row = candidate()
+        time = 601_001L
+        fun assertCleared(phase: SearchPhase) {
+            val state = vm.searchState.value
+            assertEquals(phase, state.phase)
+            assertFalse(state.previewExpired)
+            assertNull(state.savedAt)
+            assertNull(state.focusedCandidateKey)
+            assertEquals("", vm.notice.value)
+        }
+
+        for (outcome in listOf(SearchPhase.Success, SearchPhase.Error, SearchPhase.Idle)) {
+            respond = { ImageSearchOutput(it, listOf(row), consumedQuota = false, savedAt = 1_000L) }
+            vm.searchImageFile(image)
+            drain()
+            vm.playVideo(row)
+            drain()
+            assertTrue(vm.searchState.value.previewExpired)
+            assertEquals("已过期", vm.notice.value)
+            assertEquals(candidateKeys(listOf(row)).single(), vm.searchState.value.focusedCandidateKey)
+
+            val pending = CompletableDeferred<ImageSearchOutput>()
+            respond = { pending.await() }
+            vm.searchImageFile(replacement)
+            assertCleared(SearchPhase.Loading)
+            drain()
+            assertCleared(SearchPhase.Loading)
+            val fresh = row.copy(fileName = "fresh")
+            when (outcome) {
+                SearchPhase.Success -> pending.complete(ImageSearchOutput(replacement, listOf(fresh), savedAt = time))
+                SearchPhase.Error -> pending.completeExceptionally(IllegalStateException("offline"))
+                SearchPhase.Idle -> pending.completeExceptionally(SearchInputException(SearchFailure.TooLarge))
+                else -> error("未预期的换图结果")
+            }
+            drain()
+            if (outcome == SearchPhase.Success) {
+                val state = vm.searchState.value
+                assertEquals(SearchPhase.Success, state.phase)
+                assertEquals(time, state.savedAt)
+                assertEquals(candidateKeys(listOf(fresh)).single(), state.focusedCandidateKey)
+                assertFalse(state.previewExpired)
+                assertEquals("", vm.notice.value)
+            } else {
+                assertCleared(outcome)
+                val failure = if (outcome == SearchPhase.Error) SearchFailure.SearchFailed else SearchFailure.TooLarge
+                assertEquals(failure.name, vm.searchState.value.errorMessage)
+            }
+        }
     }
 }
 

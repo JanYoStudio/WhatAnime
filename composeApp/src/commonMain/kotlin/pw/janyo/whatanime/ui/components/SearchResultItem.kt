@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -13,12 +14,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.PlatformContext
 import coil3.compose.AsyncImage
@@ -30,82 +38,142 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import pw.janyo.whatanime.model.SearchAnimeResultItem
+import pw.janyo.whatanime.ui.theme.tabularNumbers
 import pw.janyo.whatanime.utils.*
 import whatanime.composeapp.generated.resources.*
 
+internal val SearchAnimeResultItem.displayTitle: String
+    get() = aniList.title.native?.takeIf { it.isNotBlank() } ?: fileName
+
+internal val SearchAnimeResultItem.percentage: String
+    get() = "${formatDecimal(similarity * 100, 1)}%"
+
 @Composable
-fun SearchResultItem(result: SearchAnimeResultItem, preferWebp: Boolean, onPlay: () -> Unit = {}, onClick: () -> Unit) {
-    val title = result.aniList.title.native ?: result.fileName
-    val playLabel = stringResource(Res.string.ui_play)
-    val menuLabel = stringResource(Res.string.ui_more)
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.padding(12.dp)) {
-            val vertical = maxWidth < 336.dp || (LocalDensity.current.fontScale >= 1.5f && maxWidth < 376.dp)
-            val thumbnail: @Composable (Modifier) -> Unit = { modifier ->
-                Box(
-                    modifier.aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable(role = Role.Button, onClickLabel = playLabel, onClick = onPlay),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalPlatformContext.current).data(result.image).apply {
-                            val key = "${result.image}#webp=$preferWebp"
-                            memoryCacheKey(key)
-                            diskCacheKey(key)
-                            if (preferWebp) httpHeaders(NetworkHeaders.Builder().set("Accept", "image/webp").build())
-                        }.build(),
-                        error = painterResource(Res.drawable.ic_load_failed), contentDescription = null,
-                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                    )
-                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                        Icon(Icons.Default.PlayArrow, playLabel, Modifier.padding(12.dp).size(24.dp))
-                    }
-                }
-            }
-            val information: @Composable (Modifier) -> Unit = { modifier ->
-                Column(
-                    modifier.clickable(role = Role.Button, onClickLabel = menuLabel, onClick = onClick).padding(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    formatEpisode(result.episode)?.let { Text(stringResource(Res.string.ui_episode, it), style = MaterialTheme.typography.bodyMedium) }
-                    result.formatTimeRange()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(Res.string.ui_similarity, "${formatDecimal(result.similarity * 100, 1)}%"),
-                            Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        IconButton(onClick = onClick) { Icon(Icons.Default.MoreVert, menuLabel) }
-                    }
-                }
-            }
-            if (vertical) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                thumbnail(Modifier.fillMaxWidth())
-                information(Modifier.fillMaxWidth())
-            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                thumbnail(Modifier.width(128.dp))
-                information(Modifier.weight(1f))
-            }
-        }
+internal fun SearchAnimeResultItem.subtitle(): String = listOfNotNull(
+    formatEpisode(episode)?.let { stringResource(Res.string.ui_episode, it) },
+    formatCompactTimeRange(from, to)?.inlineText(),
+).joinToString(" · ")
+
+@Composable
+internal fun Modifier.focusBackground(focused: Boolean): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return if (!focused) this else background(colors.primaryContainer.copy(alpha = 0.60f)).drawBehind {
+        drawRect(colors.primary, size = Size(3.dp.toPx(), size.height))
     }
 }
 
 @Composable
-private fun SearchAnimeResultItem.formatTimeRange(): String? {
-    if (from == null || to == null || (from == 0.0 && to == 0.0)) return null
-    val units = mapOf(
-        TimeUnit.MILLISECOND to stringResource(Res.string.ui_time_millisecond),
-        TimeUnit.SECOND to stringResource(Res.string.ui_time_second),
-        TimeUnit.MINUTE to stringResource(Res.string.ui_time_minute),
-        TimeUnit.HOUR to stringResource(Res.string.ui_time_hour),
-        TimeUnit.DAY to stringResource(Res.string.ui_time_day),
-    )
-    fun format(seconds: Double) = (seconds.toLong() * 1000).formatTime(
-        minTimeUnit = TimeUnit.SECOND, unitLabel = { units.getValue(it) },
-    )
-    return "${format(from)} - ${format(to)}"
+internal fun CandidateImage(
+    result: SearchAnimeResultItem, preferWebp: Boolean, onPlay: () -> Unit, modifier: Modifier,
+) {
+    val context = LocalPlatformContext.current
+    val request = remember(context, result.image, preferWebp) {
+        ImageRequest.Builder(context).data(result.image).apply {
+            val key = "${result.image}#webp=$preferWebp"
+            memoryCacheKey(key)
+            diskCacheKey(key)
+            if (preferWebp) httpHeaders(NetworkHeaders.Builder().set("Accept", "image/webp").build())
+        }.build()
+    }
+    val play = stringResource(Res.string.ui_play)
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .clickable(role = Role.Button, onClickLabel = play, onClick = onPlay)) {
+        AsyncImage(
+            model = request, error = painterResource(Res.drawable.ic_load_failed),
+            contentDescription = result.displayTitle, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+        )
+        Icon(
+            Icons.Filled.PlayArrow, null,
+            Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color.Black.copy(alpha = 0.56f), CircleShape)
+                .padding(3.dp).size(20.dp),
+            tint = Color.White,
+        )
+    }
+}
+
+@Composable
+internal fun SearchResultItem(
+    result: SearchAnimeResultItem, preferWebp: Boolean, focused: Boolean,
+    onPlay: () -> Unit, onFocus: () -> Unit, onMenu: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().focusBackground(focused).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CandidateImage(result, preferWebp, onPlay, Modifier.size(96.dp, 54.dp).clip(MaterialTheme.shapes.extraSmall))
+        Column(
+            Modifier.weight(1f).clickable(
+                role = Role.Button, onClickLabel = stringResource(Res.string.ui_focus_candidate), onClick = onFocus,
+            ).semantics { selected = focused }.padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ResultTitle(result)
+            val subtitle = result.subtitle()
+            if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall.tabularNumbers,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val prefix = if (focused) stringResource(Res.string.ui_comparing) + " · " else ""
+            val similarityA11y = prefix + stringResource(Res.string.ui_similarity, result.percentage)
+            Text(prefix + result.percentage, modifier = Modifier.semantics { contentDescription = similarityA11y },
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge.tabularNumbers, fontWeight = FontWeight.Bold)
+        }
+        MoreButton(onMenu)
+    }
+}
+
+@Composable
+private fun MoreButton(onMenu: () -> Unit) {
+    IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Default.MoreVert, stringResource(Res.string.ui_more))
+    }
+}
+
+@Composable
+internal fun ResultTitle(result: SearchAnimeResultItem) {
+    Text(result.displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun ExpiredResultItem(
+    result: SearchAnimeResultItem,
+    onMenu: () -> Unit,
+    timeColumnMinWidth: Dp = 56.dp,
+) {
+    val colors = MaterialTheme.colorScheme
+    val range = formatCompactTimeRange(result.from, result.to)
+    val description = when {
+        range == null -> ""
+        range.endText == null -> stringResource(Res.string.ui_a11y_time_point, range.startText)
+        else -> stringResource(Res.string.ui_a11y_time_range, range.startText, range.endText)
+    }
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.widthIn(min = timeColumnMinWidth).padding(end = 6.dp).clearAndSetSemantics {
+            contentDescription = description
+        }) {
+            Text(range?.startText ?: "—", style = MaterialTheme.typography.titleSmall.tabularNumbers,
+                fontWeight = FontWeight.Bold, color = colors.primary)
+            range?.secondLineText?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall.tabularNumbers, color = colors.onSurfaceVariant)
+            }
+        }
+        VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 4.dp), thickness = 1.dp, color = colors.outlineVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            ResultTitle(result)
+            formatEpisode(result.episode)?.let {
+                Text(stringResource(Res.string.ui_episode, it), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+            }
+        }
+        val similarityA11y = stringResource(Res.string.ui_similarity, result.percentage)
+        Text(result.percentage, modifier = Modifier.semantics { contentDescription = similarityA11y },
+            style = MaterialTheme.typography.titleSmall.tabularNumbers,
+            fontWeight = FontWeight.Bold, color = colors.primary)
+        MoreButton(onMenu)
+    }
 }
 
 @Composable
@@ -115,6 +183,7 @@ fun BuildBottomSheet(
     openBottomSheet: MutableState<Boolean>,
     item: SearchAnimeResultItem?,
     onPlayVideo: (SearchAnimeResultItem) -> Unit,
+    allowPlayVideo: Boolean = true,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -149,7 +218,7 @@ fun BuildBottomSheet(
                         uriHandler.openUri("https://anilist.co/anime/$id")
                     }
                 }
-                MenuAction(stringResource(Res.string.action_play_preview_video)) {
+                if (allowPlayVideo) MenuAction(stringResource(Res.string.action_play_preview_video)) {
                     openBottomSheet.value = false
                     onPlayVideo(item)
                 }

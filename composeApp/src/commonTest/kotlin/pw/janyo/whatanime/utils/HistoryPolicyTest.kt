@@ -37,4 +37,16 @@ class HistoryPolicyTest {
             assertFalse(canDeleteCache(path, root, emptyList()), path)
         }
     }
+
+    @Test fun previewExpiryRequiresTimestampAndAvoidsOverflow() {
+        assertEquals(600_000L, PREVIEW_TTL_MILLIS)
+        for (now in listOf(Long.MIN_VALUE, 0L, Long.MAX_VALUE)) {
+            assertFalse(isPreviewExpired(null, now))
+        }
+        val saved = 1_234L
+        assertFalse(isPreviewExpired(saved, saved + PREVIEW_TTL_MILLIS))
+        assertTrue(isPreviewExpired(saved, saved + PREVIEW_TTL_MILLIS + 1))
+        assertFalse(isPreviewExpired(Long.MAX_VALUE - PREVIEW_TTL_MILLIS, Long.MAX_VALUE))
+        assertFalse(isPreviewExpired(Long.MAX_VALUE, Long.MAX_VALUE))
+    }
 }

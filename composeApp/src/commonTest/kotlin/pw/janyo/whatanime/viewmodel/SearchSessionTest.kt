@@ -11,6 +11,7 @@ import pw.janyo.whatanime.model.AniListTitleResult
 import pw.janyo.whatanime.model.SearchAniListResult
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPhase
+import pw.janyo.whatanime.model.candidateKeys
 
 class SearchSessionTest {
     private val imageA = PlatformFile("a.png")
@@ -170,5 +171,109 @@ class SearchSessionTest {
         session.begin(imageB)
         session.acknowledgeError(errorId)
         assertFalse(session.state.value.errorAcknowledged)
+    }
+
+    @Test fun completionPublishesTimestampAndFirstVisibleFocus() {
+        val session = SearchSession(hideAdult = true)
+        val visible = listOf(result("A"), result("B"))
+        session.complete(
+            assertNotNull(session.begin(imageA)), imageA, listOf(result("hidden", true)) + visible,
+            savedAt = 1_234L, previewExpired = true,
+        )
+        val state = session.state.value
+        assertEquals(visible, state.results)
+        assertEquals(candidateKeys(visible).first(), state.focusedCandidateKey)
+        assertEquals(1_234L, state.savedAt)
+        assertTrue(state.previewExpired)
+    }
+
+    @Test fun selectionChangesFocusWithoutReplacingResults() {
+        val session = SearchSession()
+        val rows = listOf(result("A"), result("B"))
+        session.complete(assertNotNull(session.begin(imageA)), imageA, rows, savedAt = 5_000L)
+        val initial = session.state.value
+        val key = candidateKeys(rows).last()
+        session.selectCandidate(key)
+        val selected = initial.copy(focusedCandidateKey = key)
+        assertEquals(selected, session.state.value)
+        session.selectCandidate("missing")
+        assertEquals(selected, session.state.value)
+    }
+
+    @Test fun adultFilteringPreservesOrRepairsFocus() {
+        val session = SearchSession()
+        val hidden = result("hidden", true)
+        val rows = listOf(result("A"), hidden, result("B"))
+        val keys = candidateKeys(rows)
+        session.complete(assertNotNull(session.begin(imageA)), imageA, rows, savedAt = 123L)
+        session.selectCandidate(keys.last())
+        session.setHideAdult(true)
+        assertEquals(keys.last(), session.state.value.focusedCandidateKey)
+        session.setHideAdult(false)
+        session.selectCandidate(keys[1])
+        assertEquals(keys[1], session.state.value.focusedCandidateKey)
+        session.setHideAdult(true)
+        assertEquals(keys.first(), session.state.value.focusedCandidateKey)
+        assertEquals(123L, session.state.value.savedAt)
+
+        session.complete(assertNotNull(session.begin(imageB)), imageB, listOf(hidden))
+        assertEquals(SearchPhase.FilteredEmpty, session.state.value.phase)
+        assertNull(session.state.value.focusedCandidateKey)
+        session.setHideAdult(false)
+        assertEquals(keys[1], session.state.value.focusedCandidateKey)
+    }
+
+    @Test fun expiryUsesStrictTenMinuteBoundary() {
+        val session = SearchSession()
+        val rows = listOf(result("A"))
+        session.complete(assertNotNull(session.begin(imageA)), imageA, rows)
+        assertFalse(session.refreshPreviewExpiry(Long.MAX_VALUE))
+        session.complete(assertNotNull(session.begin(imageB)), imageB, rows, savedAt = 1_000L)
+        assertFalse(session.refreshPreviewExpiry(600_999L))
+        assertFalse(session.refreshPreviewExpiry(601_000L))
+        assertFalse(session.state.value.previewExpired)
+        assertTrue(session.refreshPreviewExpiry(601_001L))
+        assertTrue(session.state.value.previewExpired)
+    }
+
+    @Test fun expiryIsStickyAndPreservesWorkspace() {
+        val session = SearchSession()
+        val rows = listOf(result("A"), result("B"))
+        session.complete(assertNotNull(session.begin(imageA)), imageA, rows, "示例.png", savedAt = 7L)
+        session.selectCandidate(candidateKeys(rows).last())
+        val before = session.state.value
+        assertFalse(before.previewExpired)
+        for (now in listOf(600_008L, 600_009L, 7L)) {
+            assertTrue(session.refreshPreviewExpiry(now))
+            assertEquals(before.copy(previewExpired = true), session.state.value)
+        }
+    }
+
+    @Test fun newRequestAndTerminalFailuresResetPreviewState() {
+        val session = SearchSession()
+        fun checkReset(phase: SearchPhase) {
+            val state = session.state.value
+            assertEquals(phase, state.phase)
+            assertNull(state.savedAt)
+            assertNull(state.focusedCandidateKey)
+            assertFalse(state.previewExpired)
+            assertTrue(state.results.isEmpty())
+        }
+        for (action in listOf("cancel", "reject", "fail")) {
+            val old = assertNotNull(session.begin(imageA))
+            session.complete(old, imageA, listOf(result("A")), savedAt = 100L, previewExpired = true)
+            assertTrue(session.state.value.previewExpired)
+            assertNotNull(session.state.value.focusedCandidateKey)
+            val current = assertNotNull(session.begin(imageB))
+            checkReset(SearchPhase.Loading)
+            session.complete(old, imageA, listOf(result("late")), savedAt = 100L, previewExpired = true)
+            checkReset(SearchPhase.Loading)
+            when (action) {
+                "cancel" -> session.cancel(current)
+                "reject" -> session.reject(current, "invalid")
+                "fail" -> session.fail(current, "offline")
+            }
+            checkReset(if (action == "fail") SearchPhase.Error else SearchPhase.Idle)
+        }
     }
 }

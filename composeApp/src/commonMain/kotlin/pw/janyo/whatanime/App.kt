@@ -112,29 +112,45 @@ internal fun TopLevelPage(selected: TopLevelDestination, navController: NavContr
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val layout = layoutFor(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+            val colors = MaterialTheme.colorScheme
             CompositionLocalProvider(LocalLayoutSpec provides layout) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                         if (layout.navigation != NavigationKind.Bottom) {
-                            NavigationRail(Modifier.width(layout.railWidth.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                            NavigationRail(
+                                modifier = Modifier.width(layout.railWidth.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                                containerColor = colors.surface,
+                            ) {
                                 TopLevelDestination.entries.forEach { tab ->
                                     val label = tabLabel(tab)
                                     val showLabel = layout.navigation != NavigationKind.CompactRail
                                     NavigationRailItem(
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = colors.primary, selectedTextColor = colors.primary,
+                                            unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant,
+                                            indicatorColor = colors.primaryContainer,
+                                        ),
                                         selected = selected == tab, onClick = { navController.selectTopLevel(tab) },
                                         icon = { Icon(tabIcon(tab), contentDescription = if (showLabel) null else label) },
                                         label = if (showLabel) ({ Text(label) }) else null,
                                     )
                                 }
                             }
+                            VerticalDivider(thickness = 1.dp, color = colors.outlineVariant)
                         }
                         Box(Modifier.weight(1f).fillMaxHeight()) { content() }
                     }
                     if (layout.navigation == NavigationKind.Bottom) {
-                        NavigationBar {
+                        HorizontalDivider(thickness = 1.dp, color = colors.outlineVariant)
+                        NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
                             TopLevelDestination.entries.forEach { tab ->
                                 val label = tabLabel(tab)
                                 NavigationBarItem(
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = colors.primary, selectedTextColor = colors.primary,
+                                        unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant,
+                                        indicatorColor = colors.primaryContainer,
+                                    ),
                                     selected = selected == tab, onClick = { navController.selectTopLevel(tab) },
                                     icon = { Icon(tabIcon(tab), contentDescription = null) }, label = { Text(label) },
                                 )

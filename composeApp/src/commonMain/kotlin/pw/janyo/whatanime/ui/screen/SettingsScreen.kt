@@ -1,5 +1,6 @@
 package pw.janyo.whatanime.ui.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
+import pw.janyo.whatanime.ui.theme.appBarColors
+import pw.janyo.whatanime.ui.theme.tabularNumbers
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -55,7 +58,7 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { vm.onScreenVisible() }
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(Res.string.title_activity_settings)) }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(colors = appBarColors(), title = { Text(stringResource(Res.string.title_activity_settings)) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             QuotaCard(vm)
             SettingsGroup(title = { Text(stringResource(Res.string.ui_search_settings)) }, content = {
@@ -152,22 +155,36 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
 @Composable
 private fun QuotaCard(vm: SettingsViewModel) {
     val state by vm.quotaState.collectAsState()
-    ElevatedCard(Modifier.fillMaxWidth().padding(16.dp)) {
+    val colors = MaterialTheme.colorScheme
+    val numberStyle = MaterialTheme.typography.bodyLarge.tabularNumbers
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.ui_quota_title), style = MaterialTheme.typography.titleMedium)
             state.value?.let { quota ->
                 if (state.stale) Text(stringResource(Res.string.ui_quota_stale))
-                Text("${stringResource(Res.string.drawer_api_quota_priority_label)}: ${quota.priority}")
-                Text(stringResource(Res.string.hint_quota_total, quota.quota))
-                Text(stringResource(Res.string.hint_quota_used, quota.quotaUsed))
-                state.remaining?.let { Text(stringResource(Res.string.ui_remaining, it)) }
-                state.progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+                Text("${stringResource(Res.string.drawer_api_quota_priority_label)}: ${quota.priority}", style = numberStyle)
+                Text(stringResource(Res.string.hint_quota_total, quota.quota), style = numberStyle)
+                Text(stringResource(Res.string.hint_quota_used, quota.quotaUsed), style = numberStyle)
+                state.remaining?.let { Text(stringResource(Res.string.ui_remaining, it), style = numberStyle) }
+                state.progress?.let { progress ->
+                    LinearProgressIndicator(
+                        progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest,
+                    )
+                }
                 if (state.progress == null) Text(stringResource(Res.string.ui_quota_unknown))
                 if (state.exhausted && !state.stale) Text(stringResource(Res.string.ui_quota_exhausted))
             }
             when (state.phase) {
                 QuotaPhase.NotLoaded -> Text(stringResource(Res.string.ui_quota_unknown))
-                QuotaPhase.Loading -> { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(Res.string.ui_loading)) }
+                QuotaPhase.Loading -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest)
+                    Text(stringResource(Res.string.ui_loading))
+                }
                 QuotaPhase.Error -> Text(stringResource(Res.string.ui_quota_failed), color = MaterialTheme.colorScheme.error)
                 QuotaPhase.Ready -> Unit
             }

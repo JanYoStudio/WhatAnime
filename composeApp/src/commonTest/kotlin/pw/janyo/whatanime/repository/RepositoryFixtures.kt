@@ -169,7 +169,11 @@ internal suspend fun MultiPartFormDataContent.readPart(): UploadPart = coroutine
     UploadPart(header.removePrefix(prefix).lines(), body.copyOfRange(header.encodeToByteArray().size + 4, end))
 }
 
-internal class RepositoryFixture(root: Path, dispatcher: CoroutineDispatcher) {
+internal class RepositoryFixture(
+    root: Path,
+    dispatcher: CoroutineDispatcher,
+    now: () -> Long = { 10_000L },
+) {
     val input = PlatformFile(Path(root, "photo; sample.HEIF")).apply { put(byteArrayOf(0, -1, 2)) }
     val digest = "0fe560236813811a4db6d709d121bf6b"
     val cache = FakeImageCache(Path(root, "cache"))
@@ -181,7 +185,7 @@ internal class RepositoryFixture(root: Path, dispatcher: CoroutineDispatcher) {
     var detect: (PlatformFile) -> String? = { null }
     val repository = AnimationRepository(
         api, db, cache, online = { networkChecks++; connected }, apiKey = { "" },
-        detectMimeType = { detect(it) }, ioDispatcher = dispatcher,
+        detectMimeType = { detect(it) }, ioDispatcher = dispatcher, now = now,
     )
     val gateway = RepositoryImageSearchGateway(repository)
     val version get() = repository.historyVersion.value
@@ -199,6 +203,9 @@ internal class RepositoryFixture(root: Path, dispatcher: CoroutineDispatcher) {
     suspend fun search(cut: Boolean = false) = repository.searchByContent(input, digest, cut)
 }
 
-internal fun repositoryTest(block: suspend TestScope.(RepositoryFixture) -> Unit) = runTest {
-    withTemporaryDirectory { root -> block(RepositoryFixture(root, StandardTestDispatcher(testScheduler))) }
+internal fun repositoryTest(
+    now: () -> Long = { 10_000L },
+    block: suspend TestScope.(RepositoryFixture) -> Unit,
+) = runTest {
+    withTemporaryDirectory { root -> block(RepositoryFixture(root, StandardTestDispatcher(testScheduler), now)) }
 }

@@ -1,6 +1,8 @@
 package pw.janyo.whatanime.viewmodel
 
 import androidx.lifecycle.viewModelScope
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,11 +20,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import pw.janyo.whatanime.model.AnimationHistory
 import pw.janyo.whatanime.model.AniListTitleResult
+import pw.janyo.whatanime.model.PlaybackPhase
 import pw.janyo.whatanime.model.SearchAniListResult
 import pw.janyo.whatanime.model.SearchAnimeResult
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.DetailPhase
 import pw.janyo.whatanime.model.SearchPreferences
+import pw.janyo.whatanime.model.candidateKeys
 import pw.janyo.whatanime.repository.DeleteHistoryResult
 import pw.janyo.whatanime.repository.HistoryGateway
 import pw.janyo.whatanime.repository.HistoryLookup
@@ -247,5 +251,179 @@ class HistoryViewModelsTest {
             assertTrue(playback.expiredNotice.value)
             assertEquals(1, driver.plays)
         } finally { playback.dispose(); vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    private class DetailScenario(val gateway: HistoryGateway) {
+        var time = 601_000L
+        val preferences = SearchPreferences()
+        val driver = RecordingPlaybackDriver()
+        val playback = PlaybackCoordinator({ driver }, { time })
+        val vm = DetailViewModel(gateway, preferences, playback, now = { time }, expiredMessage = { "已过期" })
+    }
+
+    private fun detailPreviewTest(
+        gateway: HistoryGateway = detailGateway(),
+        block: DetailScenario.(() -> Unit) -> Unit,
+    ) = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val scenario = DetailScenario(gateway)
+            try {
+                scenario.block { runCurrent() }
+            } finally {
+                scenario.vm.viewModelScope.cancel()
+                scenario.playback.dispose()
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun detailInitializesExpiryFromPersistedTimestamp() {
+        val gateway = detailGateway()
+        val original = checkNotNull(gateway.detail)
+        detailPreviewTest(gateway) { drain ->
+            for ((id, saved) in listOf(1 to 1_001L, 2 to 1_000L, 3 to 999L)) {
+                gateway.detail = original.copy(historyId = id, savedAt = saved)
+                vm.loadHistoryDetail(id)
+                drain()
+                val state = vm.detailState.value
+                assertEquals(DetailPhase.Ready, state.phase)
+                assertEquals(saved, state.savedAt)
+                assertEquals(id == 3, state.previewExpired)
+                assertEquals(listOf(candidate), state.results)
+                assertEquals(candidateKeys(listOf(candidate)).single(), state.focusedCandidateKey)
+            }
+        }
+    }
+
+    @Test fun detailRefreshExpiresOnceWithoutDiscardingMetadata() = detailPreviewTest { drain ->
+        vm.loadHistoryDetail(1)
+        drain()
+        val before = vm.detailState.value
+        assertEquals(DetailPhase.Ready, before.phase)
+        assertNotNull(before.image)
+        assertFalse(vm.refreshPreviewExpiry())
+        assertFalse(before.previewExpired)
+        time++
+        assertTrue(vm.refreshPreviewExpiry())
+        assertEquals(before.copy(previewExpired = true), vm.detailState.value)
+        assertTrue(vm.refreshPreviewExpiry())
+        assertEquals(before.copy(previewExpired = true), vm.detailState.value)
+        assertEquals("", vm.notice.value)
+    }
+
+    @Test fun detailSelectionSurvivesFilteringOrFallsBack() {
+        val hidden = candidate.copy(fileName = "hidden", aniList = candidate.aniList.copy(adult = true))
+        val rows = listOf(candidate, hidden, candidate.copy(fileName = "C"))
+        val keys = candidateKeys(rows)
+        val gateway = detailGateway()
+        val original = checkNotNull(gateway.detail)
+        gateway.detail = original.copy(result = SearchAnimeResult(result = rows))
+        detailPreviewTest(gateway) { drain ->
+            vm.loadHistoryDetail(1)
+            drain()
+            vm.selectCandidate(keys.last())
+            assertEquals(keys.last(), vm.detailState.value.focusedCandidateKey)
+            time++
+            assertTrue(vm.refreshPreviewExpiry())
+            // 回拨时钟后触发重新发布，确保已过期的预览不会复活。
+            time = 1_000L
+            preferences.setHideAdult(true)
+            drain()
+            assertEquals(listOf(rows[0], rows[2]), vm.detailState.value.results)
+            assertEquals(keys.last(), vm.detailState.value.focusedCandidateKey)
+            assertTrue(vm.detailState.value.previewExpired)
+            preferences.setHideAdult(false)
+            drain()
+            vm.selectCandidate(keys[1])
+            assertEquals(keys[1], vm.detailState.value.focusedCandidateKey)
+            preferences.setHideAdult(true)
+            drain()
+            assertEquals(keys.first(), vm.detailState.value.focusedCandidateKey)
+            assertTrue(vm.detailState.value.previewExpired)
+            assertEquals(1, gateway.detailReads)
+
+            gateway.detail = original.copy(historyId = 2, result = SearchAnimeResult(result = listOf(hidden)))
+            vm.loadHistoryDetail(2)
+            drain()
+            assertEquals(DetailPhase.FilteredEmpty, vm.detailState.value.phase)
+            assertNull(vm.detailState.value.focusedCandidateKey)
+            preferences.setHideAdult(false)
+            drain()
+            assertEquals(DetailPhase.Ready, vm.detailState.value.phase)
+            assertEquals(keys[1], vm.detailState.value.focusedCandidateKey)
+            assertEquals(2, gateway.detailReads)
+        }
+    }
+
+    @Test fun detailPlaybackRechecksExpiryAndAcknowledgesNotice() = detailPreviewTest { drain ->
+        vm.loadHistoryDetail(1)
+        drain()
+        assertFalse(vm.detailState.value.previewExpired)
+        time++
+        vm.playVideo(candidate)
+        drain()
+        assertTrue(vm.detailState.value.previewExpired)
+        assertEquals("已过期", vm.notice.value)
+        assertEquals(0, driver.plays)
+        assertTrue(driver.urls.isEmpty())
+        assertEquals(PlaybackPhase.Closed, playback.state.value.phase)
+        assertFalse(playback.expiredNotice.value)
+        vm.acknowledgeNotice()
+        assertEquals("", vm.notice.value)
+    }
+
+    @Test fun loadingAnotherHistoryResetsFocusAndExpiry() {
+        val base = detailGateway()
+        val original = checkNotNull(base.detail)
+        val late = CompletableDeferred<HistoryLookup>()
+        val entered = CompletableDeferred<Unit>()
+        val fresh = candidate.copy(fileName = "fresh")
+        val gateway = object : HistoryGateway by base {
+            override suspend fun getHistoryDetails(historyId: Int): HistoryLookup? = when (historyId) {
+                1 -> original
+                2 -> {
+                    entered.complete(Unit)
+                    late.await()
+                }
+                3 -> HistoryLookup(3, "new.png", 601_000L, SearchAnimeResult(result = listOf(fresh)))
+                4 -> original.copy(historyId = 4, legacy = true)
+                else -> null
+            }
+        }
+        detailPreviewTest(gateway) { drain ->
+            time++
+            vm.loadHistoryDetail(1)
+            drain()
+            assertTrue(vm.detailState.value.previewExpired)
+            assertNotNull(vm.detailState.value.focusedCandidateKey)
+            vm.loadHistoryDetail(2)
+            drain()
+            assertTrue(entered.isCompleted)
+            assertEquals(DetailPhase.Loading, vm.detailState.value.phase)
+            assertNull(vm.detailState.value.savedAt)
+            assertNull(vm.detailState.value.focusedCandidateKey)
+            assertFalse(vm.detailState.value.previewExpired)
+
+            vm.loadHistoryDetail(3)
+            drain()
+            val current = vm.detailState.value
+            assertEquals(3, current.historyId)
+            assertEquals(DetailPhase.Ready, current.phase)
+            assertFalse(current.previewExpired)
+            assertEquals(candidateKeys(listOf(fresh)).single(), current.focusedCandidateKey)
+            late.complete(original.copy(historyId = 2))
+            drain()
+            assertEquals(current, vm.detailState.value)
+
+            for ((id, phase) in listOf(4 to DetailPhase.Legacy, 5 to DetailPhase.NotFound)) {
+                vm.loadHistoryDetail(id)
+                drain()
+                assertEquals(phase, vm.detailState.value.phase)
+                assertNull(vm.detailState.value.focusedCandidateKey)
+                assertTrue(vm.detailState.value.results.isEmpty())
+            }
+        }
     }
 }

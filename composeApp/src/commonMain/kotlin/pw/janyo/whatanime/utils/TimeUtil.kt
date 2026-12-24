@@ -1,7 +1,10 @@
 package pw.janyo.whatanime.utils
 
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 enum class TimeUnit(val level: Int, val unit: String, val interval: Int) {
     MILLISECOND(0, "毫秒", 1000),
@@ -98,3 +101,55 @@ internal fun LocalDateTime.formatWithFormatter(format: String): String {
 
 private fun Int.pad2(): String = toString().padStart(2, '0')
 private fun Int.pad3(): String = toString().padStart(3, '0')
+data class CompactTimeRange(val startText: String, val endText: String?) {
+    fun inlineText(): String = startText + secondLineText.orEmpty()
+    val secondLineText: String? get() = endText?.let { "–$it" }
+}
+
+fun formatCompactTimestamp(seconds: Double): String? {
+    if (!seconds.isFinite()) return null
+    val total = seconds.toLong().coerceAtLeast(0L)
+    val minutes = (total / 60 % 60).toInt().pad2()
+    val rest = (total % 60).toInt().pad2()
+    return if (total < 3600) "$minutes:$rest" else "${total / 3600}:$minutes:$rest"
+}
+
+fun formatCompactTimeRange(from: Double?, to: Double?): CompactTimeRange? {
+    if (from == 0.0 && to == 0.0) return null
+    if (from?.isFinite() == false || to?.isFinite() == false) return null
+    val start = formatCompactTimestamp(from ?: to ?: return null) ?: return null
+    val end = to?.takeIf { from != null && it > from }?.let(::formatCompactTimestamp)
+    return CompactTimeRange(start, end?.takeUnless { it == start })
+}
+
+enum class SavedTimeKind { Today, Yesterday, SameYear, OtherYear }
+
+data class SavedTimeParts(
+    val kind: SavedTimeKind,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val hour: Int,
+    val minute: Int,
+) {
+    val timeText: String get() = "${hour.pad2()}:${minute.pad2()}"
+    val monthText: String get() = month.toString()
+    val dayText: String get() = day.toString()
+    val monthPadded: String get() = month.pad2()
+    val dayPadded: String get() = day.pad2()
+}
+
+fun savedTimeParts(
+    savedAtMs: Long,
+    nowMs: Long,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): SavedTimeParts {
+    val saved = Instant.fromEpochMilliseconds(savedAtMs).toLocalDateTime(timeZone)
+    val now = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(timeZone)
+    val kind = when (now.date.toEpochDays() - saved.date.toEpochDays()) {
+        0L -> SavedTimeKind.Today
+        1L -> SavedTimeKind.Yesterday
+        else -> if (saved.year == now.year) SavedTimeKind.SameYear else SavedTimeKind.OtherYear
+    }
+    return SavedTimeParts(kind, saved.year, saved.month.number, saved.day, saved.hour, saved.minute)
+}

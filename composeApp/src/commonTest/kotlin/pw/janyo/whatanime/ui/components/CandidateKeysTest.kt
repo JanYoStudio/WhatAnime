@@ -4,6 +4,7 @@ import pw.janyo.whatanime.model.AniListTitleResult
 import pw.janyo.whatanime.model.SearchAniListResult
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import kotlin.test.*
+import pw.janyo.whatanime.model.resolveFocusedCandidateKey
 
 class CandidateKeysTest {
     private val hex = "0123456789abcdef".repeat(2)
@@ -57,5 +58,38 @@ class CandidateKeysTest {
         )
         // 单独生成，避免重复序号掩盖缺失字段。
         assertEquals(variants.size, variants.map { candidateKeys(listOf(it)).single() }.distinct().size)
+    }
+
+    @Test fun focusDefaultsToFirstVisibleCandidate() {
+        val rows = listOf(item, item.copy(fileName = "b"))
+        assertEquals(candidateKeys(rows).first(), resolveFocusedCandidateKey(rows, null))
+    }
+
+    @Test fun focusSurvivesFilteringAndReordering() {
+        val b = item.copy(fileName = "b")
+        val c = item.copy(fileName = "c")
+        val key = candidateKeys(listOf(item, b, c)).last()
+        assertEquals(key, resolveFocusedCandidateKey(listOf(c, b), key))
+        assertEquals(key, resolveFocusedCandidateKey(listOf(b, c), key))
+    }
+
+    @Test fun focusFallsBackWhenCandidateDisappears() {
+        val rows = listOf(item, item.copy(fileName = "b"), item.copy(fileName = "c"))
+        val keys = candidateKeys(rows)
+        assertEquals(keys[1], resolveFocusedCandidateKey(rows.drop(1), keys[0]))
+        assertEquals(keys[0], resolveFocusedCandidateKey(rows, "missing"))
+    }
+
+    @Test fun focusClearsWhenNoCandidatesRemain() {
+        assertNull(resolveFocusedCandidateKey(emptyList(), null))
+        assertNull(resolveFocusedCandidateKey(emptyList(), candidateKeys(listOf(item)).single()))
+    }
+
+    @Test fun focusDistinguishesRepeatedCandidates() {
+        val rows = listOf(item, item)
+        val keys = candidateKeys(rows)
+        assertNotEquals(keys.first(), keys.last())
+        assertEquals(keys.last(), resolveFocusedCandidateKey(rows, keys.last()))
+        assertEquals(keys.first(), resolveFocusedCandidateKey(rows.take(1), keys.last()))
     }
 }
