@@ -78,8 +78,12 @@ python scripts/verify_signing.py
 ## CI
 
 - `.github/workflows/check.yaml`：PR、`dev` 推送及手动触发，JDK 21，无发布 secrets，执行完整隔离验证并上传报告；不发布产物。
-- `.github/workflows/build_android.yaml`、`release.yaml`：必须提供 `SIGN_KEY_ALIAS`、`SIGN_KEY_STORE_PASSWORD`、`SIGN_KEY_PASSWORD` 和 `SIGN_KEY_BASE64` 四个 secrets；`SIGN_KEY_STORE_FILE` 由 workflow 指定。缺项直接失败，不生成替代密钥。
+- [build_android.yaml](../.github/workflows/build_android.yaml) 继续负责 Android 夜间版。三个 Android 发布流程共用 `SIGN_KEY_BASE64`、`SIGN_KEY_STORE_PASSWORD`、`SIGN_KEY_ALIAS` 和 `SIGN_KEY_PASSWORD` 四个签名 Secrets，缺项直接失败。
+- [google-play-internal.yml](../.github/workflows/google-play-internal.yml) 支持手动触发。推送到 `dev` 时，末次提交信息含 `ci` 且不含 `ci skip` 或 `skip ci` 才发布签名 AAB 到内部测试。
+- [release.yaml](../.github/workflows/release.yaml) 仅手动触发。`build-and-release` 先将通用 APK、签名 AAB 和更新说明发布到 GitHub Release。`submit-to-google-play` 再从该 Release 下载 AAB 和正文，生成分语言说明并提交正式渠道。
 - `.github/workflows/check_ios.yaml`：PR、`dev` 推送及手动触发，在 macOS 上验证真机 Release framework 链接和模拟器 App 编译，不需要签名或发布凭据。
 - `.github/workflows/build_ios.yml`：不再准备 Android keystore；Apple 签名、证书和上传要求保持不变。
+
+两个 Play 流程都通过 `SIGN_KEY_STORE_FILE` 指向 `$RUNNER_TEMP/release.jks`，任务结束时清理密钥。只有提交 Play 的任务使用新增的 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`。发布前请阅读 [Google Play 自动发布](google-play-publishing.md)，尤其注意同一提交的版本号冲突和重跑条件。
 
 现有 AGP/Kotlin Multiplatform 兼容开关与弃用警告仍存在；本轮没有迁移 Android/KMP 模块结构。不要为了消除警告擅自移除兼容开关。
