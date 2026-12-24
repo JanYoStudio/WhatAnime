@@ -12,6 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
@@ -50,7 +54,7 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
     var keyVisible by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.init() }
+    LaunchedEffect(Unit) { vm.onScreenVisible() }
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(Res.string.title_activity_settings)) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             QuotaCard(vm)
@@ -106,7 +110,13 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
             onDismissRequest = ::dismissKey,
             title = { Text(stringResource(Res.string.ui_configure_api_key)) },
             text = { Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(Res.string.settings_summary_api_key))
+                val summary = stringResource(Res.string.settings_summary_api_key)
+                val warning = stringResource(Res.string.settings_summary_api_key_warning)
+                Text(buildAnnotatedString {
+                    append(summary)
+                    append("\n")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(warning) }
+                })
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.settings_title_api_key)) },

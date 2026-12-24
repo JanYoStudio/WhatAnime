@@ -7,7 +7,6 @@ import org.jetbrains.compose.resources.painterResource
 import platform.Foundation.NSBundle
 import platform.Foundation.NSUUID
 import platform.UIKit.UIDevice
-import pw.janyo.whatanime.Configure
 import whatanime.composeapp.generated.resources.Res
 import whatanime.composeapp.generated.resources.ic_app_store
 import whatanime.composeapp.generated.resources.settings_link_about_app_store
@@ -23,8 +22,6 @@ private fun getOrCreateDeviceUniqueId(): String {
         uniqueId = UIDevice.currentDevice.identifierForVendor?.UUIDString ?: NSUUID().UUIDString
         setConfiguration("device_unique_id", uniqueId)
     }
-    //每次启动都关闭调试模式
-    Configure.debugMode = false
     return uniqueId
 }
 

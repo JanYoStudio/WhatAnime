@@ -27,15 +27,6 @@
 -keep public class * extends android.app.backup.BackupAgentHelper               # 保持哪些类不被混淆
 -keep public class * extends android.preference.Preference                      # 保持哪些类不被混淆
 
-#记录生成的日志数据,gradle build时在本项目根目录输出
-
-# 未混淆的类和成员
--printseeds seeds.txt
-# 列出从 apk 中删除的代码
--printusage unused.txt
-# 混淆前后的映射
--printmapping mapping.txt
-
 #保持 native 方法不被混淆
 -keepclasseswithmembernames class * {
     native <methods>;

@@ -14,4 +14,5 @@ data class SearchState(
     val results: List<SearchAnimeResultItem> = emptyList(),
     val errorMessage: String? = null,
     val errorAcknowledged: Boolean = false,
+    val displayName: String? = null,
 )

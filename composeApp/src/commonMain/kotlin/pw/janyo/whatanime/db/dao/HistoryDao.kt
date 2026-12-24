@@ -23,6 +23,6 @@ interface HistoryDao {
     @Update
     suspend fun update(animationHistory: AnimationHistory): Int
 
-    @Query("SELECT * FROM tb_animation_history WHERE origin_path = :originPath LIMIT 1")
+    @Query("SELECT * FROM tb_animation_history WHERE origin_path = :originPath ORDER BY animation_time DESC, id DESC LIMIT 1")
     suspend fun queryHistoryByOriginPath(originPath: String): AnimationHistory?
 }

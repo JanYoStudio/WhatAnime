@@ -22,4 +22,19 @@ class HistoryPolicyTest {
         assertEquals("https://example.invalid/v?token=abc%2Bdef&size=l#x", previewUrl("https://example.invalid/v?token=abc%2Bdef#x"))
         assertEquals("https://example.invalid/v?token=x&size=l", previewUrl("https://example.invalid/v?token=x&size=s"))
     }
+
+    @Test fun dedupKeySeparatesContentAndCutMode() {
+        assertEquals("md5:abc:cut=0", searchDedupKey("abc", false))
+        assertEquals("md5:abc:cut=1", searchDedupKey("abc", true))
+        assertFalse(searchDedupKey("abc", true) == searchDedupKey("def", true))
+    }
+
+    @Test fun mixedSeparatorsCannotBypassSharedReferences() {
+        val root = "/app/cache/"
+        assertFalse(canDeleteCache("/app/cache/a", root, listOf("\\app\\cache\\a")))
+        assertTrue(canDeleteCache("\\app\\cache\\a", root, emptyList()))
+        for (path in listOf("/app/cache2/a", "/app/cache/sub/a", "/app/cache/..", "/app/cache/./a")) {
+            assertFalse(canDeleteCache(path, root, emptyList()), path)
+        }
+    }
 }

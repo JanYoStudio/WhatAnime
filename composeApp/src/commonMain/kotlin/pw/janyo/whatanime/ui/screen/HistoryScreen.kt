@@ -55,7 +55,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
     DisposableEffect(vm) { onDispose { vm.exitSelection() } }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) { vm.refreshIfNeeded() }
     LaunchedEffect(state.errorMessage, state.cleanupFailed, state.failedDeleteCount, busy) {
         if (busy) return@LaunchedEffect
         val message = listOfNotNull(
@@ -126,7 +126,7 @@ fun HistoryScreen(vm: HistoryViewModel = koinViewModel()) {
                                 onClick = {
                                     if (state.selectionMode) vm.toggleSelection(item.id)
                                     else if (item.isOldData) scope.launch { showToast(getString(Res.string.hint_data_convert_no_detail_in_history)) }
-                                    else navController.navigate(RouteDetail(item.id, item.cachePath)) { launchSingleTop = true }
+                                    else navController.navigate(RouteDetail(item.id)) { launchSingleTop = true }
                                 },
                             )
                         }

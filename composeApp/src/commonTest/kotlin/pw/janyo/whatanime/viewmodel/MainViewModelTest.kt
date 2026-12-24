@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import pw.janyo.whatanime.model.QuotaRefreshTracker
 import pw.janyo.whatanime.model.AniListTitleResult
 import pw.janyo.whatanime.model.SearchAniListResult
 import pw.janyo.whatanime.model.SearchAnimeResultItem
@@ -26,6 +28,9 @@ import pw.janyo.whatanime.repository.SearchFailure
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
+    private val driver = RecordingPlaybackDriver()
+    private val playback = PlaybackCoordinator(factory = { driver })
+    private val tracker = QuotaRefreshTracker()
     private val image = PlatformFile("input.png")
     private fun candidate(adult: Boolean = false) = SearchAnimeResultItem(
         SearchAniListResult(title = AniListTitleResult("test"), adult = adult),
@@ -37,7 +42,7 @@ class MainViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val reply = CompletableDeferred<ImageSearchOutput>()
         var calls = 0
-        val vm = MainViewModel(ImageSearchGateway { _, _ -> calls++; reply.await() }, SearchPreferences()) { it.name }
+        val vm = MainViewModel(ImageSearchGateway { _, _ -> calls++; reply.await() }, SearchPreferences(), playback, tracker) { it.name }
         try {
             vm.searchImageFile(image)
             vm.searchImageFile(PlatformFile("other.png"))
@@ -54,17 +59,43 @@ class MainViewModelTest {
     }
 
     @Test
+    fun displayNameFollowsGatewayOutputWhenCacheImageIsReused() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val cached = PlatformFile("0123456789abcdef0123456789abcdef")
+        val responses = ArrayDeque(listOf(
+            ImageSearchOutput(cached, listOf(candidate()), displayName = "原图.png"),
+            ImageSearchOutput(cached, listOf(candidate()), consumedQuota = false, displayName = "renamed.jpg"),
+        ))
+        val vm = MainViewModel(ImageSearchGateway { _, _ -> responses.removeFirst() }, SearchPreferences(), playback, tracker)
+        try {
+            vm.searchImageFile(image)
+            runCurrent()
+            assertEquals(cached, vm.searchState.value.image)
+            assertEquals("原图.png", vm.searchState.value.displayName)
+
+            vm.searchImageFile(PlatformFile("other-input.jpg"))
+            runCurrent()
+            assertEquals(cached, vm.searchState.value.image)
+            assertEquals("renamed.jpg", vm.searchState.value.displayName)
+        } finally {
+            vm.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun fileFailureReturnsToIdleWithoutLeakingExceptionText() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val vm = MainViewModel(
             ImageSearchGateway { _, _ -> throw SearchInputException(SearchFailure.TooLarge) },
-            SearchPreferences(),
+            SearchPreferences(), playback, tracker,
         ) { "safe:${it.name}" }
         try {
             vm.searchImageFile(image)
             runCurrent()
             assertEquals(SearchPhase.Idle, vm.searchState.value.phase)
             assertEquals("safe:TooLarge", vm.searchState.value.errorMessage)
+            assertFalse(tracker.dirty.value)
         } finally {
             vm.viewModelScope.cancel()
             Dispatchers.resetMain()
@@ -78,15 +109,17 @@ class MainViewModelTest {
         val vm = MainViewModel(ImageSearchGateway { file, _ ->
             if (++calls == 1) ImageSearchOutput(file, listOf(candidate()))
             else throw IllegalStateException("secret-key-in-url")
-        }, SearchPreferences()) { "safe error" }
+        }, SearchPreferences(), playback, tracker) { "safe error" }
         try {
             vm.searchImageFile(image)
             runCurrent()
+            tracker.clear()
             vm.searchImageFile(PlatformFile("replacement.png"))
             runCurrent()
             assertEquals(SearchPhase.Error, vm.searchState.value.phase)
             assertTrue(vm.searchState.value.results.isEmpty())
             assertEquals("safe error", vm.searchState.value.errorMessage)
+            assertFalse(tracker.dirty.value)
         } finally {
             vm.viewModelScope.cancel()
             Dispatchers.resetMain()
@@ -97,13 +130,14 @@ class MainViewModelTest {
     fun cancellationLeavesNoPermanentLoadingOrError() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val vm = MainViewModel(
-            ImageSearchGateway { _, _ -> throw kotlinx.coroutines.CancellationException() }, SearchPreferences(),
+            ImageSearchGateway { _, _ -> throw kotlinx.coroutines.CancellationException() }, SearchPreferences(), playback, tracker,
         ) { "must not surface cancellation" }
         try {
             vm.searchImageFile(image)
             runCurrent()
             assertEquals(SearchPhase.Idle, vm.searchState.value.phase)
             assertEquals(null, vm.searchState.value.errorMessage)
+            assertFalse(tracker.dirty.value)
         } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
 
@@ -117,7 +151,7 @@ class MainViewModelTest {
                 2 -> throw IllegalStateException("network")
                 else -> ImageSearchOutput(file, listOf(candidate()))
             }
-        }, SearchPreferences()) { it.name }
+        }, SearchPreferences(), playback, tracker) { it.name }
         try {
             vm.searchImageFile(image); runCurrent()
             assertEquals(SearchPhase.Idle, vm.searchState.value.phase)
@@ -136,7 +170,7 @@ class MainViewModelTest {
         var calls = 0
         val vm = MainViewModel(
             ImageSearchGateway { file, _ -> calls++; ImageSearchOutput(file, emptyList()) },
-            SearchPreferences(),
+            SearchPreferences(), playback, tracker,
             savedStateHandle = androidx.lifecycle.SavedStateHandle(mapOf("has_search" to true)),
         ) { it.name }
         try {
@@ -144,6 +178,7 @@ class MainViewModelTest {
             assertEquals(0, calls)
             assertEquals(SearchPhase.Idle, vm.searchState.value.phase)
             assertTrue(vm.restorationNeedsSelection.value)
+            assertFalse(tracker.dirty.value)
         } finally {
             vm.viewModelScope.cancel()
             Dispatchers.resetMain()
@@ -158,7 +193,7 @@ class MainViewModelTest {
         val vm = MainViewModel(ImageSearchGateway { file, _ ->
             calls++
             ImageSearchOutput(file, listOf(candidate(true)))
-        }, preferences) { it.name }
+        }, preferences, playback, tracker) { it.name }
         try {
             vm.searchImageFile(image)
             runCurrent()
@@ -172,4 +207,70 @@ class MainViewModelTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test fun onlyConsumedSearchMarksQuotaDirty() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val responses = ArrayDeque(listOf(
+            ImageSearchOutput(image, listOf(candidate()), false),
+            ImageSearchOutput(image, listOf(candidate())),
+            ImageSearchOutput(image, listOf(candidate()), false),
+            ImageSearchOutput(image, emptyList()),
+        ))
+        val vm = MainViewModel(ImageSearchGateway { _, _ -> responses.removeFirst() }, SearchPreferences(), playback, tracker)
+        try {
+            vm.searchImageFile(image); runCurrent()
+            assertFalse(tracker.dirty.value)
+            vm.searchImageFile(image); runCurrent()
+            assertTrue(tracker.dirty.value)
+            vm.searchImageFile(image); runCurrent()
+            assertTrue(tracker.dirty.value)
+            tracker.clear()
+            vm.searchImageFile(image); runCurrent()
+            assertEquals(SearchPhase.Empty, vm.searchState.value.phase)
+            assertTrue(tracker.dirty.value)
+            assertTrue(responses.isEmpty())
+        } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    @Test fun webpChangesDoNotResubmitOrChangeCapturedCutMode() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val preferences = SearchPreferences()
+        val modes = mutableListOf<Boolean>()
+        val release = CompletableDeferred<Unit>()
+        val vm = MainViewModel(ImageSearchGateway { file, cut ->
+            modes += cut
+            release.await()
+            ImageSearchOutput(file, emptyList())
+        }, preferences, playback, tracker)
+        try {
+            vm.searchImageFile(image)
+            preferences.setCutBorders(true)
+            runCurrent()
+            preferences.setPreferWebp(true)
+            assertTrue(vm.preferWebp.value)
+            release.complete(Unit); runCurrent()
+            assertEquals(listOf(false), modes)
+            vm.searchImageFile(image); runCurrent()
+            assertEquals(listOf(false, true), modes)
+        } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    @Test fun playVideoForwardsUrlToInjectedCoordinator() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val vm = MainViewModel(ImageSearchGateway { _, _ -> error("不应搜索") }, SearchPreferences(), playback, tracker)
+        try {
+            vm.playVideo(candidate().copy(video = "https://example.invalid/video?size=s&lang=ja#p"))
+            assertEquals(listOf("https://example.invalid/video?lang=ja&size=l#p"), driver.urls)
+            assertEquals(1, driver.plays)
+        } finally { playback.dispose(); vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+}
+
+internal class RecordingPlaybackDriver : PlaybackDriver {
+    val urls = mutableListOf<String>()
+    var plays = 0
+    var closes = 0
+    override fun load(url: String) { urls += url }
+    override fun play() { plays++ }
+    override fun close() { closes++ }
 }

@@ -23,9 +23,10 @@ import kotlin.time.Clock
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(historyId: Int, cachePath: String) {
+fun DetailScreen(historyId: Int) {
     val vm = koinViewModel<DetailViewModel>()
     val state by vm.detailState.collectAsState()
+    val preferWebp by vm.preferWebp.collectAsState()
     val notice by vm.notice.collectAsState()
     val navController = LocalNavController.current!!
     val listState = rememberLazyListState()
@@ -53,6 +54,7 @@ fun DetailScreen(historyId: Int, cachePath: String) {
         ) }, snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         SearchWorkspace(
+            preferWebp = preferWebp, imageCacheSalt = 0L,
             image = state.image, results = state.results, loading = state.phase == DetailPhase.Loading,
             listState = listState, modifier = Modifier.padding(padding).fillMaxSize(),
             status = {

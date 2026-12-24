@@ -23,7 +23,7 @@ val LocalNavController = compositionLocalOf<NavController?> { null }
 @Serializable object RouteMain
 @Serializable object RouteAbout
 @Serializable object RouteHistory
-@Serializable data class RouteDetail(val historyId: Int, val cachePath: String)
+@Serializable data class RouteDetail(val historyId: Int)
 @Serializable object RouteSettings
 
 fun NavGraphBuilder.appNavGraph(navController: NavController) {
@@ -49,7 +49,7 @@ fun NavGraphBuilder.appNavGraph(navController: NavController) {
         composable<RouteAbout> { AboutScreen() }
         composable<RouteDetail> { entry ->
             val detail: RouteDetail = entry.toRoute()
-            DetailScreen(detail.historyId, detail.cachePath)
+            DetailScreen(detail.historyId)
         }
     }
 }

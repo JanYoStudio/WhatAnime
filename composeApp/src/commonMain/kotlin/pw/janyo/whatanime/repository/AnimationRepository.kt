@@ -1,11 +1,8 @@
 package pw.janyo.whatanime.repository
 
-import co.touchlab.kermit.Logger
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.delete
-import io.github.vinceglb.filekit.exists
+import io.github.vinceglb.filekit.absolutePath
 import io.github.vinceglb.filekit.mimeType
-import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.size
 import io.github.vinceglb.filekit.source
 import io.ktor.client.request.forms.InputProvider
@@ -14,174 +11,196 @@ import io.ktor.client.request.forms.formData
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.InternalAPI
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.CancellationException
-import pw.janyo.whatanime.utils.canDeleteCache
-import pw.janyo.whatanime.utils.managedCacheDirectory
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.getString
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import pw.janyo.whatanime.Configure
 import pw.janyo.whatanime.api.SearchApi
 import pw.janyo.whatanime.db.service.HistoryService
 import pw.janyo.whatanime.model.AnimationHistory
 import pw.janyo.whatanime.model.SearchAnimeResult
 import pw.janyo.whatanime.model.SearchQuota
-import pw.janyo.whatanime.utils.formatEpisode
-import pw.janyo.whatanime.utils.getCacheFilePathBySavedCacheFilePath
-import pw.janyo.whatanime.utils.isOnline
-import pw.janyo.whatanime.utils.md5
+import pw.janyo.whatanime.utils.*
 import whatanime.composeapp.generated.resources.Res
-import whatanime.composeapp.generated.resources.hint_no_network
 import whatanime.composeapp.generated.resources.hint_no_result
-import whatanime.composeapp.generated.resources.hint_search_error
 import kotlin.time.Clock
 
-class AnimationRepository : KoinComponent, HistoryGateway {
-    private val searchApi by inject<SearchApi>()
-    private val historyService by inject<HistoryService>()
-    private val cacheOperations = Mutex()
+class AnimationRepository(
+    private val searchApi: SearchApi,
+    private val historyService: HistoryService,
+    private val cache: ImageCache = ManagedImageCache,
+    private val online: () -> Boolean = ::isOnline,
+    private val apiKey: () -> String = { Configure.apiKey },
+    private val detectMimeType: (PlatformFile) -> String? = { it.mimeType()?.toString() },
+    internal val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : HistoryGateway, QuotaGateway {
+    private val mutableHistoryVersion = MutableStateFlow(0L)
+    override val historyVersion = mutableHistoryVersion.asStateFlow()
+    private val cacheStateMutex = Mutex()
+    private val inFlightCacheFiles = mutableMapOf<String, Int>()
+    private val copies = mutableMapOf<String, CompletableDeferred<Boolean>>()
 
-    // 覆盖选图缓存到历史落库的完整区间，避免切到历史删除时清走正在使用的同一缓存。
-    internal suspend fun <T> withCacheOperation(block: suspend () -> T): T = cacheOperations.withLock { block() }
-
-    private suspend fun checkNetwork() {
-        if (!isOnline()) {
-            throw RuntimeException(getString(Res.string.hint_no_network))
-        }
+    private fun checkNetwork() {
+        if (!online()) throw IllegalStateException()
     }
 
-    @OptIn(InternalAPI::class)
-    private suspend fun queryAnimationByImageOnline(
-        file: PlatformFile,
-        originPath: String,
-        cachePath: String,
-        cutBorders: Boolean,
-    ): SearchAnimeResult {
-        val history = queryByFileMd5(file)
-        if (history != null) {
-            return history
-        }
+    override suspend fun showQuota(apiKey: String): SearchQuota = withContext(ioDispatcher) {
         checkNetwork()
-        val multipart = MultiPartFormDataContent(formData {
-            append("image", InputProvider(file.size()) {
-                file.source().buffered()
-            }, Headers.build {
-                append(HttpHeaders.ContentType, file.mimeType()!!.toString())
-                append(HttpHeaders.ContentDisposition, "filename=${file.name}")
-            })
-        })
-        val data = if (cutBorders) {
-            searchApi.search(multipart)
-        } else {
-            searchApi.searchNoCut(multipart)
+        searchApi.getMe(key = apiKey)
+    }
+
+    // 调用方已在 IO 线程校验并计算摘要。仅登记、落库、释放引用与删除互斥。
+    internal suspend fun searchByContent(image: PlatformFile, contentMd5: String, cutBorders: Boolean): ImageSearchOutput {
+        val displayName = image.nameOrNull()
+        val cachedImage = cacheOperation { cache.resolve(contentMd5) }
+            ?: throw SearchInputException(SearchFailure.CacheUnavailable)
+        val inputPath = normalizeCachePath(image.absolutePath())
+        val path = normalizeCachePath(cachedImage.absolutePath())
+        val key = searchDedupKey(contentMd5, cutBorders)
+        var ownsCopy = false
+        val copy = cacheStateMutex.withLock {
+            inFlightCacheFiles[path] = (inFlightCacheFiles[path] ?: 0) + 1
+            copies.getOrPut(path) {
+                ownsCopy = true
+                CompletableDeferred()
+            }
         }
-        if (data.error.isNotBlank()) {
-            Logger.e("搜索接口返回错误")
-            throw RuntimeException(getString(Res.string.hint_search_error))
-        }
-        saveHistory(originPath, cachePath, data)
-        return data
-    }
-
-    suspend fun showQuota(apiKey: String = Configure.apiKey): SearchQuota {
-        checkNetwork()
-        return searchApi.getMe(key = apiKey)
-    }
-
-    suspend fun queryAnimationByImageLocal(
-        file: PlatformFile,
-        originPath: String,
-        cachePath: String,
-        cutBorders: Boolean = Configure.cutBorders,
-    ): SearchAnimeResult {
-        val animationHistory = historyService.queryHistoryByOriginPath(originPath)
-            ?: return queryAnimationByImageOnline(file, originPath, cachePath, cutBorders)
-        return Json.decodeFromString(animationHistory.result)
-    }
-
-    private suspend fun queryByFileMd5(file: PlatformFile): SearchAnimeResult? {
-        val md5 = file.md5()
-        //用现有的originPath字段来存储md5
-        val animationHistory = historyService.queryHistoryByOriginPath(md5) ?: return null
-        return Json.decodeFromString(animationHistory.result)
-    }
-
-    suspend fun queryHistoryByOriginPath(originPath: String): AnimationHistory? =
-        historyService.queryHistoryByOriginPath(originPath)
-
-    suspend fun getByHistoryId(historyId: Int): Pair<SearchAnimeResult?, Long> {
-        val history = historyService.getById(historyId) ?: return null to 0
-        val result: SearchAnimeResult? = Json.decodeFromString(history.result)
-        return result to history.time
-    }
-
-    private suspend fun saveHistory(
-        originPath: String,
-        cachePath: String,
-        searchAnimeResult: SearchAnimeResult
-    ) {
-        val animationHistory = withContext(Dispatchers.Default) {
-            AnimationHistory().apply {
-                this.originPath = originPath
-                this.cachePath = cachePath
-                this.result = Json.encodeToString(searchAnimeResult)
-                this.time = Clock.System.now().toEpochMilliseconds()
-                if (searchAnimeResult.result.isNotEmpty()) {
-                    val result = searchAnimeResult.result[0]
-                    this.title = result.aniList.title.native ?: ""
-                    this.anilistId = result.aniList.id ?: 0
-                    this.episode = formatEpisode(result.episode) ?: ""
-                    this.similarity = result.similarity
-                } else {
-                    this.title = getString(Res.string.hint_no_result)
+        var savedVersion: Long? = null
+        try {
+            // 同一文件只由首个请求复制，其他请求在锁外等待，避免上传尚未写完的内容。
+            if (ownsCopy) {
+                var ready = false
+                try {
+                    if (path != inputPath) cacheOperation { cache.copyIfMissing(image, cachedImage) }
+                    ready = true
+                } finally {
+                    copy.complete(ready)
+                }
+            } else if (!copy.await()) {
+                throw SearchInputException(SearchFailure.CacheUnavailable)
+            }
+            val history = historyService.queryHistoryByOriginPath(key)
+            if (history != null) {
+                val data = Json.decodeFromString<SearchAnimeResult>(history.result)
+                return ImageSearchOutput(cachedImage, data.result, consumedQuota = false, displayName = displayName)
+            }
+            checkNetwork()
+            val data = upload(image, cachedImage, displayName.orEmpty(), cutBorders)
+            if (data.error.isNotBlank()) throw IllegalStateException()
+            val row = historyRow(key, cachedImage.absolutePath(), data)
+            cacheStateMutex.withLock {
+                historyService.saveHistory(row)
+                mutableHistoryVersion.update { it + 1 }
+                savedVersion = historyVersion.value
+            }
+            return ImageSearchOutput(cachedImage, data.result, consumedQuota = true, displayName = displayName)
+        } finally {
+            withContext(NonCancellable) {
+                cacheStateMutex.withLock {
+                    val remaining = inFlightCacheFiles.getValue(path) - 1
+                    if (remaining > 0) {
+                        inFlightCacheFiles[path] = remaining
+                    } else {
+                        inFlightCacheFiles.remove(path)
+                        copies.remove(path)
+                        // 保存后版本未变时，刚插入的行一定仍在引用该文件。
+                        if (path != inputPath && savedVersion != historyVersion.value) {
+                            cleanupCache(path, restore = false)
+                        }
+                    }
                 }
             }
         }
-        historyService.saveHistory(animationHistory)
     }
 
-    override suspend fun getHistoryDetails(historyId: Int): HistoryLookup? {
-        val history = historyService.getById(historyId) ?: return null
-        return HistoryLookup(
-            history.id,
-            getCacheFilePathBySavedCacheFilePath(history.cachePath),
-            history.time,
-            Json.decodeFromString(history.result),
-            history.readonly().isOldData,
+    private suspend inline fun <T> cacheOperation(block: () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        throw SearchInputException(SearchFailure.CacheUnavailable)
+    }
+
+    @OptIn(InternalAPI::class)
+    private suspend fun upload(
+        image: PlatformFile,
+        cachedImage: PlatformFile,
+        name: String,
+        cutBorders: Boolean,
+    ): SearchAnimeResult {
+        val type = resolveUploadMimeType(detectMimeType(image), name)
+        val multipart = MultiPartFormDataContent(formData {
+            append("image", InputProvider(cachedImage.size()) {
+                cachedImage.source().buffered()
+            }, Headers.build {
+                append(HttpHeaders.ContentType, type)
+                append(HttpHeaders.ContentDisposition, "filename=\"${sanitizeUploadFileName(name)}\"")
+            })
+        })
+        return if (cutBorders) searchApi.search(multipart, key = apiKey())
+        else searchApi.searchNoCut(multipart, key = apiKey())
+    }
+
+    private suspend fun historyRow(key: String, path: String, data: SearchAnimeResult) = AnimationHistory().apply {
+        originPath = key
+        cachePath = path
+        result = Json.encodeToString(data)
+        time = Clock.System.now().toEpochMilliseconds()
+        val first = data.result.firstOrNull()
+        if (first == null) {
+            title = getString(Res.string.hint_no_result)
+        } else {
+            title = first.aniList.title.native.orEmpty()
+            anilistId = first.aniList.id ?: 0L
+            episode = formatEpisode(first.episode).orEmpty()
+            similarity = first.similarity
+        }
+    }
+
+    override suspend fun getHistoryDetails(historyId: Int): HistoryLookup? = withContext(ioDispatcher) {
+        val history = historyService.getById(historyId) ?: return@withContext null
+        HistoryLookup(
+            history.id, cache.restore(history.cachePath), history.time,
+            Json.decodeFromString(history.result), history.readonly().isOldData,
         )
     }
 
-    override suspend fun queryAllHistory(): List<AnimationHistory> {
-        val histories = historyService.queryAllHistory()
-        //重新组装缓存图片路径，因为iOS沙盒id会变
-        histories.forEach { history ->
-            history.cachePath = getCacheFilePathBySavedCacheFilePath(history.cachePath)
-        }
-        return histories
+    override suspend fun queryAllHistory(): List<AnimationHistory> = withContext(ioDispatcher) {
+        historyService.queryAllHistory().onEach { it.cachePath = cache.restore(it.cachePath) }
     }
 
-    override suspend fun deleteHistory(historyId: Int): DeleteHistoryResult = withCacheOperation {
-        val history = historyService.getById(historyId) ?: return@withCacheOperation DeleteHistoryResult.Deleted
-        historyService.delete(historyId)
-        try {
-            val path = getCacheFilePathBySavedCacheFilePath(history.cachePath)
-            val directory = managedCacheDirectory() ?: return@withCacheOperation DeleteHistoryResult.CacheCleanupFailed
-            val references = historyService.queryAllHistory().map { getCacheFilePathBySavedCacheFilePath(it.cachePath) }
-            if (path in references) return@withCacheOperation DeleteHistoryResult.Deleted
-            if (!canDeleteCache(path, directory, references)) return@withCacheOperation DeleteHistoryResult.CacheCleanupFailed
-            val removed = withContext(Dispatchers.IO) {
-                val file = PlatformFile(path)
-                if (file.exists()) file.delete()
-                !file.exists()
-            }
-            if (removed) DeleteHistoryResult.Deleted else DeleteHistoryResult.CacheCleanupFailed
+    override suspend fun deleteHistory(historyId: Int): DeleteHistoryResult = withContext(ioDispatcher) {
+        cacheStateMutex.withLock {
+            val history = historyService.getById(historyId) ?: return@withLock DeleteHistoryResult.Deleted
+            if (historyService.delete(historyId) == 0) return@withLock DeleteHistoryResult.Deleted
+            mutableHistoryVersion.update { it + 1 }
+            cleanupCache(history.cachePath)
+        }
+    }
+
+    // 在锁内检查最后一个引用并删除。清理失败不能回滚已删除的记录或覆盖搜索异常。
+    private suspend fun cleanupCache(savedPath: String, restore: Boolean = true): DeleteHistoryResult {
+        return try {
+            val path = if (restore) normalizeCachePath(cache.restore(savedPath)) else savedPath
+            if (path in inFlightCacheFiles) return DeleteHistoryResult.Deleted
+            val references = historyService.queryAllHistory().map { normalizeCachePath(cache.restore(it.cachePath)) }
+            if (path in references) return DeleteHistoryResult.Deleted
+            val directory = cache.directory() ?: return DeleteHistoryResult.CacheCleanupFailed
+            if (canDeleteCache(path, directory, references) && cache.remove(path)) {
+                DeleteHistoryResult.Deleted
+            } else DeleteHistoryResult.CacheCleanupFailed
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

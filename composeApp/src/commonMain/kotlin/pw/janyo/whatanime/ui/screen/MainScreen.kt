@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -19,6 +20,7 @@ import coil3.compose.LocalPlatformContext
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import pw.janyo.whatanime.model.SearchAnimeResultItem
@@ -32,6 +34,7 @@ import whatanime.composeapp.generated.resources.*
 @Composable
 fun MainScreen(vm: MainViewModel = koinViewModel()) {
     val state by vm.searchState.collectAsState()
+    val preferWebp by vm.preferWebp.collectAsState()
     val restorationNeedsSelection by vm.restorationNeedsSelection.collectAsState()
     val navController = LocalNavController.current!!
     val listState = rememberLazyListState()
@@ -63,6 +66,7 @@ fun MainScreen(vm: MainViewModel = koinViewModel()) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         SearchWorkspace(
+            preferWebp = preferWebp, imageCacheSalt = state.requestId, displayName = state.displayName,
             image = state.image, results = state.results, loading = loading, listState = listState,
             modifier = Modifier.padding(padding).fillMaxSize(),
             bottomSpace = with(LocalDensity.current) { fabHeight.toDp() } + 32.dp,
@@ -90,17 +94,25 @@ fun MainScreen(vm: MainViewModel = koinViewModel()) {
                     onClick = {
                         if (!busy) {
                             pickerOpen = true
-                            try { picker.launch() } catch (_: Exception) {
+                            try {
+                                picker.launch()
+                            } catch (e: CancellationException) {
+                                pickerOpen = false
+                                throw e
+                            } catch (_: Exception) {
                                 pickerOpen = false
                                 scope.launch { snackbar.showSnackbar(pickerFailure) }
                             }
                         }
                     },
-                    icon = { Icon(Icons.Outlined.ImageSearch, label) },
+                    icon = { Icon(Icons.Outlined.ImageSearch, contentDescription = null) },
                     text = { Text(label) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 16.dp)
                         .onSizeChanged { fabHeight = it.height }.alpha(if (busy) 0.38f else 1f)
-                        .semantics { if (busy) disabled() },
+                        .semantics {
+                            contentDescription = label
+                            if (busy) disabled()
+                        },
                 )
             },
         )

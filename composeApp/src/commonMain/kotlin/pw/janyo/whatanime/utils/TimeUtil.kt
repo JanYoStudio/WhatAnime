@@ -78,7 +78,7 @@ fun relativeTimeParts(savedAt: Long, now: Long): RelativeTimeParts {
 
 fun LocalDateTime.formatDateTime(): String = formatWithFormatter("yyyy-MM-dd HH:mm:ss")
 
-private fun LocalDateTime.formatWithFormatter(format: String): String {
+internal fun LocalDateTime.formatWithFormatter(format: String): String {
     return format.replace("yyyy", year.toString())
         .replace("MM", month.number.pad2())
         .replace("M", month.number.toString())
@@ -92,9 +92,9 @@ private fun LocalDateTime.formatWithFormatter(format: String): String {
         .replace("m", minute.toString())
         .replace("ss", second.pad2())
         .replace("s", second.toString())
-        .replace("SSS", nanosecond.pad3())
+        .replace("SSS", (nanosecond / 1_000_000).pad3())
         .replace("S", nanosecond.toString())
 }
 
 private fun Int.pad2(): String = toString().padStart(2, '0')
-private fun Int.pad3(): String = toString().padStart(2, '0')
+private fun Int.pad3(): String = toString().padStart(3, '0')

@@ -4,16 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import coil3.PlatformContext
 import org.koin.java.KoinJavaComponent
-import pw.janyo.whatanime.appName
+import pw.janyo.whatanime.base.appName
 
-@Suppress("DEPRECATION")
 actual fun isOnline(): Boolean {
     val connectivityManager =
         KoinJavaComponent.get<ConnectivityManager>(ConnectivityManager::class.java)
-    val networkInfo = connectivityManager.activeNetworkInfo
-    return networkInfo?.isConnected == true
+    val network = connectivityManager.activeNetwork ?: return false
+    return connectivityManager.getNetworkCapabilities(network)
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 }
 
 actual suspend fun copyToClipboard(context: PlatformContext, text: String) {
@@ -23,7 +24,7 @@ actual suspend fun copyToClipboard(context: PlatformContext, text: String) {
     clipboardManager.setPrimaryClip(clipData)
 }
 
-actual fun showSharePanel(context: PlatformContext, shareText: String) {
+actual suspend fun showSharePanel(context: PlatformContext, shareText: String) {
     val shareIntent = Intent(Intent.ACTION_SEND).apply {
         putExtra(Intent.EXTRA_TEXT, shareText)
         type = "text/plain"

@@ -4,10 +4,10 @@ import androidx.lifecycle.viewModelScope
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
-import org.koin.core.component.inject
 import pw.janyo.whatanime.base.ComposeViewModel
 import pw.janyo.whatanime.model.DetailPhase
 import pw.janyo.whatanime.model.DetailState
@@ -23,9 +23,11 @@ import kotlin.time.Clock
 class DetailViewModel(
     private val gateway: HistoryGateway,
     private val preferences: SearchPreferences,
+    private val playback: PlaybackCoordinator,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val expiredMessage: suspend () -> String = { getString(Res.string.video_play_hint_410) },
 ) : ComposeViewModel() {
-    private val playback by inject<PlaybackCoordinator>()
+    val preferWebp: StateFlow<Boolean> = preferences.preferWebp
     private val mutableState = MutableStateFlow(DetailState())
     val detailState = mutableState.asStateFlow()
     private val mutableNotice = MutableStateFlow("")
@@ -37,8 +39,7 @@ class DetailViewModel(
         viewModelScope.launch { preferences.hideAdult.collect { raw?.let(::publish) } }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun loadHistoryDetail(historyId: Int, cacheFile: PlatformFile? = null) {
+    fun loadHistoryDetail(historyId: Int) {
         if (mutableState.value.historyId == historyId && mutableState.value.phase == DetailPhase.Loading) return
         val request = ++generation
         raw = null
@@ -79,7 +80,7 @@ class DetailViewModel(
     fun playVideo(result: SearchAnimeResultItem) {
         val savedAt = detailState.value.savedAt ?: return
         if (isVideoExpired(savedAt, now())) {
-            viewModelScope.launch { mutableNotice.value = getString(Res.string.video_play_hint_410) }
+            viewModelScope.launch { mutableNotice.value = expiredMessage() }
             return
         }
         playback.play(result.video, savedAt)

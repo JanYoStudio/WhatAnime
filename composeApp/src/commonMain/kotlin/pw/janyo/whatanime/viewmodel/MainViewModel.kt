@@ -5,11 +5,12 @@ import androidx.lifecycle.viewModelScope
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
-import org.koin.core.component.inject
 import pw.janyo.whatanime.base.ComposeViewModel
+import pw.janyo.whatanime.model.QuotaRefreshTracker
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPhase
 import pw.janyo.whatanime.model.SearchPreferences
@@ -21,6 +22,8 @@ import whatanime.composeapp.generated.resources.*
 class MainViewModel(
     private val gateway: ImageSearchGateway,
     private val preferences: SearchPreferences,
+    private val playback: PlaybackCoordinator,
+    private val quotaRefreshTracker: QuotaRefreshTracker,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val failureMessage: suspend (SearchFailure) -> String = { failure ->
         getString(when (failure) {
@@ -31,7 +34,7 @@ class MainViewModel(
         })
     },
 ) : ComposeViewModel() {
-    private val playback by inject<PlaybackCoordinator>()
+    val preferWebp: StateFlow<Boolean> = preferences.preferWebp
     private val session = SearchSession(preferences.hideAdult.value)
     val searchState = session.state
     private val mutableRestoration = MutableStateFlow(savedStateHandle.get<Boolean>("has_search") == true)
@@ -50,7 +53,8 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 val response = gateway.search(imageFile, cutBorders)
-                session.complete(requestId, response.image, response.results)
+                if (response.consumedQuota) quotaRefreshTracker.markDirty()
+                session.complete(requestId, response.image, response.results, response.displayName)
             } catch (e: CancellationException) {
                 session.cancel(requestId)
                 throw e

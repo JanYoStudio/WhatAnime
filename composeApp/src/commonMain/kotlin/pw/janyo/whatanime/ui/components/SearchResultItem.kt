@@ -29,13 +29,12 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import pw.janyo.whatanime.Configure
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.utils.*
 import whatanime.composeapp.generated.resources.*
 
 @Composable
-fun SearchResultItem(result: SearchAnimeResultItem, onPlay: () -> Unit = {}, onClick: () -> Unit) {
+fun SearchResultItem(result: SearchAnimeResultItem, preferWebp: Boolean, onPlay: () -> Unit = {}, onClick: () -> Unit) {
     val title = result.aniList.title.native ?: result.fileName
     val playLabel = stringResource(Res.string.ui_play)
     val menuLabel = stringResource(Res.string.ui_more)
@@ -51,7 +50,10 @@ fun SearchResultItem(result: SearchAnimeResultItem, onPlay: () -> Unit = {}, onC
                 ) {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalPlatformContext.current).data(result.image).apply {
-                            if (Configure.preferWebp) httpHeaders(NetworkHeaders.Builder().set("Accept", "image/webp").build())
+                            val key = "${result.image}#webp=$preferWebp"
+                            memoryCacheKey(key)
+                            diskCacheKey(key)
+                            if (preferWebp) httpHeaders(NetworkHeaders.Builder().set("Accept", "image/webp").build())
                         }.build(),
                         error = painterResource(Res.drawable.ic_load_failed), contentDescription = null,
                         contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
@@ -139,7 +141,7 @@ fun BuildBottomSheet(
                 }
                 MenuAction(stringResource(Res.string.action_share_title)) {
                     openBottomSheet.value = false
-                    showSharePanel(context, title)
+                    scope.launch { showSharePanel(context, title) }
                 }
                 item.aniList.id?.takeIf { it > 0 }?.let { id ->
                     MenuAction(stringResource(Res.string.action_view_anilist)) {

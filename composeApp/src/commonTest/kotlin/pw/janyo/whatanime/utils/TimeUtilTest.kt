@@ -1,5 +1,6 @@
 package pw.janyo.whatanime.utils
 
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -30,5 +31,20 @@ class TimeUtilTest {
 
     @Test fun traditionalChineseUnitsAreNotReplacedWithSimplifiedDefaults() {
         assertEquals("1小時", 3600000L.formatTime(minTimeUnit = TimeUnit.SECOND, unitLabel = { if (it == TimeUnit.HOUR) "小時" else it.unit }))
+    }
+
+    @Test fun millisecondFieldIsAlwaysThreeDigits() {
+        for ((ms, expected) in mapOf(0 to "000", 1 to "001", 12 to "012", 123 to "123", 999 to "999")) {
+            val date = LocalDateTime(2026, 10, 5, 1, 2, 3, ms * 1_000_000)
+            assertEquals("01:02:03.$expected", date.formatWithFormatter("HH:mm:ss.SSS"))
+        }
+    }
+
+    @Test fun millisecondFieldTruncatesSubMillisecondRemainder() {
+        for ((ns, expected) in mapOf(999_999 to "000", 1_999_999 to "001", 999_999_999 to "999")) {
+            val date = LocalDateTime(2026, 10, 5, 1, 2, 3, ns)
+            assertEquals(expected, date.formatWithFormatter("SSS"))
+            assertEquals("2026-10-05 01:02:03", date.formatDateTime())
+        }
     }
 }

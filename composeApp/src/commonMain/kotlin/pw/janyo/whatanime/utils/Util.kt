@@ -15,4 +15,4 @@ suspend fun copyToClipboardThenToast(context: PlatformContext, text: String) {
     showToast(getString(Res.string.hint_copy_done))
 }
 
-expect fun showSharePanel(context: PlatformContext, shareText: String)
+expect suspend fun showSharePanel(context: PlatformContext, shareText: String)

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -20,17 +21,23 @@ import kotlin.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistorySelectionTest {
     private class Gateway : HistoryGateway {
+        override val historyVersion = MutableStateFlow(0L)
+        var reads = 0
+        var afterDelete: (Int) -> Unit = {}
         var rows = (1..3).map { id -> AnimationHistory().apply { this.id = id; title = "$id" } }
         val failed = mutableSetOf<Int>()
         val cleanupFailed = mutableSetOf<Int>()
         val deleted = mutableListOf<Int>()
         var cancelId: Int? = null
-        override suspend fun queryAllHistory() = rows
+        override suspend fun queryAllHistory() = rows.also { reads++ }
         override suspend fun getHistoryDetails(historyId: Int): HistoryLookup? = null
         override suspend fun deleteHistory(historyId: Int): DeleteHistoryResult {
             if (historyId == cancelId) throw CancellationException()
             if (historyId in failed) error("private-token")
+            if (rows.none { it.id == historyId }) return DeleteHistoryResult.Deleted
             rows = rows.filterNot { it.id == historyId }
+            historyVersion.value++
+            afterDelete(historyId)
             deleted += historyId
             return if (historyId in cleanupFailed) DeleteHistoryResult.CacheCleanupFailed else DeleteHistoryResult.Deleted
         }
@@ -113,6 +120,7 @@ class HistorySelectionTest {
             gateway.cancelId = 2
             vm.deleteSelected(setOf(1, 2, 3)); runCurrent()
             assertEquals(listOf(1), gateway.deleted)
+            assertEquals(1L, gateway.historyVersion.value)
             assertEquals(listOf(2, 3), vm.historyListState.value.list.map { it.id })
             assertEquals(setOf(2, 3), vm.historyListState.value.selectedIds)
             assertTrue(vm.historyListState.value.deletingIds.isEmpty())
@@ -140,6 +148,7 @@ class HistorySelectionTest {
             vm.refresh(); runCurrent(); gateway.failed += 1
             vm.deleteHistory(1); runCurrent()
             assertEquals(0, vm.historyListState.value.failedDeleteCount)
+            assertEquals(0L, gateway.historyVersion.value)
             assertEquals("safe error", vm.historyListState.value.errorMessage)
         } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
@@ -153,6 +162,51 @@ class HistorySelectionTest {
             assertFalse(vm.historyListState.value.selectionMode)
             assertTrue(vm.historyListState.value.selectedIds.isEmpty())
             assertEquals(listOf(1, 2, 3), vm.historyListState.value.list.map { it.id })
+        } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    @Test fun silentRefreshIntersectsSelectionAndExitsOnEmpty() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val gateway = Gateway()
+        val vm = HistoryViewModel(gateway) { "失败" }
+        try {
+            vm.refresh(); runCurrent(); vm.beginSelection(1); vm.selectAll()
+            gateway.rows = gateway.rows.drop(1) + AnimationHistory().apply { id = 4 }
+            gateway.historyVersion.value++
+            vm.refreshIfNeeded(); runCurrent()
+            assertEquals(setOf(2, 3), vm.historyListState.value.selectedIds)
+            assertTrue(vm.historyListState.value.selectionMode)
+            gateway.rows = emptyList()
+            gateway.historyVersion.value++
+            vm.refreshIfNeeded(); runCurrent()
+            assertTrue(vm.historyListState.value.selectedIds.isEmpty())
+            assertFalse(vm.historyListState.value.selectionMode)
+        } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    @Test fun batchDeleteSyncsVersionWithoutLosingConcurrentInsert() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val gateway = Gateway()
+        val vm = HistoryViewModel(gateway) { "失败" }
+        try {
+            vm.refresh(); runCurrent(); vm.beginSelection(1); vm.toggleSelection(2)
+            gateway.failed += 2
+            vm.deleteSelected(setOf(1, 2)); runCurrent()
+            vm.refreshIfNeeded(); runCurrent()
+            assertEquals(1, gateway.reads)
+            assertEquals(setOf(2), vm.historyListState.value.selectedIds)
+            gateway.failed.clear()
+            gateway.afterDelete = { id ->
+                if (id == 2) {
+                    gateway.rows = gateway.rows + AnimationHistory().apply { this.id = 4 }
+                    gateway.historyVersion.value++
+                }
+            }
+            vm.selectAll(); vm.deleteSelected(setOf(2, 3)); runCurrent()
+            assertEquals(listOf(1, 2, 3), gateway.deleted)
+            vm.refreshIfNeeded(); runCurrent()
+            assertEquals(listOf(4), vm.historyListState.value.list.map { it.id })
+            assertEquals(2, gateway.reads)
         } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
     }
 }

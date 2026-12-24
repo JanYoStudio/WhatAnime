@@ -1,12 +1,9 @@
 package pw.janyo.whatanime.db.service
 
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import pw.janyo.whatanime.db.dao.HistoryDao
 import pw.janyo.whatanime.model.AnimationHistory
 
-class HistoryServiceImpl : HistoryService, KoinComponent {
-    private val historyDao: HistoryDao by inject()
+class HistoryServiceImpl(private val historyDao: HistoryDao) : HistoryService {
 
     override suspend fun saveHistory(animationHistory: AnimationHistory): Long =
         historyDao.saveHistory(animationHistory)

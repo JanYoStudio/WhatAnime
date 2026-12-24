@@ -20,7 +20,7 @@ val databaseModule = module {
         get<AppDatabase>().getHistoryDao()
     }
     single<HistoryService> {
-        HistoryServiceImpl()
+        HistoryServiceImpl(get())
     }
 }
 

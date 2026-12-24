@@ -1,6 +1,17 @@
 # 界面布局优化实施计划
 
-> 执行方式：主会话使用 `executing-plans` 逐任务直接实现，按 `test-driven-development` 先红后绿；不派发代码实现 worker。任务内步骤使用复选框跟踪。Gemini 在整体审查阶段检查 UI 交互，主会话独立进行整段 diff 的代码质量复核。
+## 1.10.0 当前实施状态
+
+P0、P1 生产代码已实施，Android Debug 编译、资源和 APK 构建通过。Room 维持 v5，已核对生成查询与原 schema。iOS 运行时与真机行为待 TestFlight 实测。
+
+- [x] 三语密钥警示、格式化、读屏标签、移动端网络检查、iOS 分享与复制、Darwin 超时和启动调试开关。
+- [x] 64 KiB 分块摘要、受控缓存文件名、裁边隔离、上传头处理、在用引用与孤儿清理。数据库结构与迁移链保持不变。
+- [x] Coil 内存与磁盘策略、原图请求隔离、候选稳定键、共享 WebP 偏好、历史版本和额度刷新标记。
+- [x] 构造器注入、详情路由精简、移除无引用组件及多余构建输出，更新 Android 和 iOS 工作流。
+- [x] 已按审批要求适配旧测试并补充搜索、缓存并发、历史版本、额度与播放时效用例。Android JVM 全部 134 项单测通过，无失败或跳过，缓存并发组 13 项独立复跑通过。
+- [ ] 确认 Android 实机交互、读屏及网络行为，在 macOS 验证两个 iOS 目标，并通过 TestFlight 复查 iPad 分享、网络、复制提示和沙盒历史路径。
+
+下方任务记录原有实现与验收进度。已勾选的历史单测和设备验证只覆盖当时的代码。
 
 **目标：** 落实已确认的三 Tab、自适应布局与配套状态/导航/媒体/数据契约。
 
@@ -50,7 +61,7 @@
 
 **文件：** 新增 `K/model/QuotaState.kt`、`K/viewmodel/QuotaSession.kt`、`K/utils/DebugRedaction.kt`；修改 `K/viewmodel/SettingsViewModel.kt`、`K/module/NetworkModule.kt`；测试 `T/viewmodel/QuotaSessionTest.kt`、`T/utils/DebugRedactionTest.kt`。
 
-**接口：** `QuotaPhase { NotLoaded, Loading, Ready, Error }`；`QuotaSession.begin(credentialChanged: Boolean): Long?`、`complete(requestId: Long, quota: SearchQuota)`、`fail(requestId: Long)`、只读state；`redactDebugResponse(body: String, apiKey: String): String`。SettingsViewModel成为唯一额度所有者，公开 `refreshQuota()` 并复用 `setCustomApiKey`。
+**接口：** `QuotaPhase { NotLoaded, Loading, Ready, Error }`；`QuotaSession.begin(credentialChanged: Boolean): Long?`、`complete(requestId: Long, quota: SearchQuota)`、`fail(requestId: Long)`、只读state；`redactDebugResponse(body: String, apiKey: String): String`。SettingsViewModel成为唯一额度所有者，公开 `refreshQuota()` 和 `saveApiKey()`。
 
 - [x] 写失败测试：初始未知不等于Ready0/0；总量0不产生NaN；旧generation响应不覆盖新Key；同Key失败标记旧值；负数不能产生非法比例；响应包含假Key和URL token时输出不得包含它们。
 - [x] 分别运行目标测试确认红灯，再实现上述状态/脱敏；Key保存和刷新失败分开，避免原始异常进入UI/日志。
@@ -63,7 +74,7 @@
 **接口：** `HistoryLookup(historyId: Int, cachePath: String, savedAt: Long, result: SearchAnimeResult)`，本地/在线查询返回或补充已有记录标识；`DeleteHistoryResult`明确DB失败/成功/缓存清理失败；`isVideoExpired(savedAt: Long, now: Long): Boolean`，严格超过600000ms才为过期。
 
 - [ ] 写失败测试：600000ms不提前过期、600001ms过期；两次播放中时钟推进；详情缺失与JSON失败不混为Empty；共享规范缓存不能删除；旧记录禁止进入详情。
-- [x] 实现DAO稳定倒序、受控目录与共享缓存检查、iOS重建、部分失败反馈；不改schema/缓存命名/去重算法。搜索缓存区间与删除共享事务锁，清理后确认文件消失。
+- [x] 实现DAO稳定倒序、受控目录与共享缓存检查、iOS重建、部分失败反馈；保持 Room v5。缓存按内容摘要命名，去重键区分裁边设置。搜索和删除仅在路径登记、落库及释放清理时互斥，清理后确认文件消失。
 - [x] 完成刷新/删除请求序列门控、取消传播和旧列表保留；详情携带时间/原图并监听过滤偏好。
 - [ ] 全部单测与Android编译通过；核对KSP/schema无结构变化，测试记录覆盖数据兼容。
 

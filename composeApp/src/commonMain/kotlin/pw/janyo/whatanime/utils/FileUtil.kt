@@ -1,6 +1,8 @@
 package pw.janyo.whatanime.utils
 
 import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.name
+import kotlinx.coroutines.CancellationException
 
 private val map = hashMapOf(
     "jpeg" to "image/jpeg",
@@ -14,11 +16,34 @@ private val map = hashMapOf(
     "tif" to "image/tiff",
     "ico" to "image/vnd.microsoft.icon",
     "avif" to "image/avif",
+    "heic" to "image/heic",
+    "heif" to "image/heif",
 )
 
-fun getMimeType(extension: String): String? = map[extension]
+fun getMimeType(extension: String): String? = map[extension.trim().lowercase()]
 
-expect suspend fun getCacheFile(file: PlatformFile): PlatformFile?
+fun resolveUploadMimeType(detectedMimeType: String?, fileName: String): String =
+    detectedMimeType?.trim()?.takeIf { it.isNotEmpty() && '/' in it }
+        ?: getMimeType(fileName.substringAfterLast('.', ""))
+        ?: "image/jpeg"
+
+fun sanitizeUploadFileName(rawName: String): String = rawName
+    .filterNot { it.isISOControl() || it in "\"\\/;" }
+    .trim().ifEmpty { "image.jpg" }
+
+/** 内容 URI 可能需要查询提供方，调用方须在 IO 调度器读取。 */
+internal fun PlatformFile.nameOrNull(): String? = try {
+    name
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+internal fun isSafeCacheFileName(name: String): Boolean = name.isNotEmpty() &&
+    name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
+
+expect suspend fun getCacheFile(cacheFileName: String): PlatformFile?
 
 expect fun getCacheFilePathBySavedCacheFilePath(path: String): String
 

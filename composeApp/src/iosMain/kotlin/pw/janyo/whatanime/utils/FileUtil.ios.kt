@@ -11,14 +11,13 @@ import kotlinx.cinterop.ExperimentalForeignApi
 private const val CACHE_IMAGE_FILE_NAME = "cacheImage"
 
 @OptIn(ExperimentalForeignApi::class)
-actual suspend fun getCacheFile(file: PlatformFile): PlatformFile? {
+actual suspend fun getCacheFile(cacheFileName: String): PlatformFile? {
+    if (!isSafeCacheFileName(cacheFileName)) return null
     val dir = PlatformFile(FileKit.filesDir, CACHE_IMAGE_FILE_NAME)
     if (!dir.exists()) {
         dir.createDirectories()
     }
-    val originalFilePath = file.absolutePath()
-    val md5Name = originalFilePath.md5()
-    return PlatformFile(dir, md5Name)
+    return PlatformFile(dir, cacheFileName)
 }
 
 actual fun managedCacheDirectory(): String? = PlatformFile(FileKit.filesDir, CACHE_IMAGE_FILE_NAME).absolutePath()

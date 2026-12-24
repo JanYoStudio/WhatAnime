@@ -24,10 +24,15 @@ class SearchSession(hideAdult: Boolean = false) {
         return requestId
     }
 
-    fun complete(requestId: Long, image: PlatformFile, results: List<SearchAnimeResultItem>) {
+    fun complete(
+        requestId: Long,
+        image: PlatformFile,
+        results: List<SearchAnimeResultItem>,
+        displayName: String? = null,
+    ) {
         if (!isActive(requestId)) return
         rawResults = results.toList()
-        publishResults(mutableState.value.copy(image = image))
+        publishResults(mutableState.value.copy(image = image, displayName = displayName))
     }
 
     fun fail(requestId: Long, message: String) {

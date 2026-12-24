@@ -60,19 +60,24 @@ jobs:
           OUTPUT_METADATA_FILE="${{ env.OUTPUT_DIR }}/output-metadata.json"
           VERSION_NAME=$(jq -r '.elements[0].versionName' $OUTPUT_METADATA_FILE)
           VERSION_CODE=$(jq -r '.elements[0].versionCode' $OUTPUT_METADATA_FILE)
-          echo "::set-output name=versionName::$VERSION_NAME"
-          echo "::set-output name=versionCode::$VERSION_CODE"
-          echo "::set-output name=apkPath::$(jq -r '.elements[0].outputFile' $OUTPUT_METADATA_FILE)"
+          echo "versionName=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "apkPath=$(jq -r '.elements[0].outputFile' "$OUTPUT_METADATA_FILE")" >> "$GITHUB_OUTPUT"
 
       - name: Rename APK
         id: rename_apk
         run: |
           APK_PATH="${{ env.OUTPUT_DIR }}/${{ steps.parse_metadata.outputs.apkPath }}"
-          echo "::set-output name=apkPath::$APK_PATH"
+          echo "apkPath=$APK_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Get latest commit message
         id: get_commit_message
-        run: echo "::set-output name=message::$(git show -s --format=%s)"
+        run: |
+          {
+            echo 'message<<EOF'
+            git show -s --format=%s
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

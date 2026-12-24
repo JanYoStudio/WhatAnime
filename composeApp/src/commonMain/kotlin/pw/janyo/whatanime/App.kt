@@ -24,7 +24,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
-import coil3.request.CachePolicy
+import coil3.memory.MemoryCache
 import io.github.vinceglb.filekit.coil.addPlatformFileSupport
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -42,7 +42,8 @@ val LocalLayoutSpec = compositionLocalOf { layoutFor(400f, 800f, 1f) }
 fun App() {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context).components { addPlatformFileSupport() }
-            .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
+            .build()
     }
     val navController = rememberNavController()
     val playback = koinInject<PlaybackCoordinator>()
@@ -118,10 +119,11 @@ internal fun TopLevelPage(selected: TopLevelDestination, navController: NavContr
                             NavigationRail(Modifier.width(layout.railWidth.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
                                 TopLevelDestination.entries.forEach { tab ->
                                     val label = tabLabel(tab)
+                                    val showLabel = layout.navigation != NavigationKind.CompactRail
                                     NavigationRailItem(
                                         selected = selected == tab, onClick = { navController.selectTopLevel(tab) },
-                                        icon = { Icon(tabIcon(tab), label) },
-                                        label = if (layout.navigation == NavigationKind.CompactRail) null else ({ Text(label) }),
+                                        icon = { Icon(tabIcon(tab), contentDescription = if (showLabel) null else label) },
+                                        label = if (showLabel) ({ Text(label) }) else null,
                                     )
                                 }
                             }
@@ -134,7 +136,7 @@ internal fun TopLevelPage(selected: TopLevelDestination, navController: NavContr
                                 val label = tabLabel(tab)
                                 NavigationBarItem(
                                     selected = selected == tab, onClick = { navController.selectTopLevel(tab) },
-                                    icon = { Icon(tabIcon(tab), label) }, label = { Text(label) },
+                                    icon = { Icon(tabIcon(tab), contentDescription = null) }, label = { Text(label) },
                                 )
                             }
                         }
