@@ -1,5 +1,7 @@
 package pw.janyo.whatanime.ui.screen
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +38,7 @@ import pw.janyo.whatanime.ui.preference.*
 import pw.janyo.whatanime.ui.theme.showNightModeSelectList
 import pw.janyo.whatanime.utils.copyToClipboardThenToast
 import pw.janyo.whatanime.viewmodel.SettingsViewModel
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,9 +87,13 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
             })
             SettingsGroup(title = { Text(stringResource(Res.string.ui_debug)) }, content = {
                 CheckboxSetting(title = stringResource(Res.string.settings_title_debug_mode), subtitle = stringResource(Res.string.settings_summary_debug_mode), checked = debugMode, onCheckedChange = vm::setDebugMode)
-                if (debugMode) {
-                    Text(stringResource(Res.string.settings_title_recent_http_responses), Modifier.padding(16.dp))
-                    responses.forEach { response -> SettingsMenuLink(title = response.title, subtitle = response.datetime, onClick = { debugItem = response }) }
+                AnimatedVisibility(
+                    visible = debugMode, enter = Motion.expandVerticalEnter(), exit = Motion.shrinkVerticalExit(),
+                ) {
+                    Column {
+                        Text(stringResource(Res.string.settings_title_recent_http_responses), Modifier.padding(16.dp))
+                        responses.forEach { response -> SettingsMenuLink(title = response.title, subtitle = response.datetime, onClick = { debugItem = response }) }
+                    }
                 }
             })
             SettingsGroup(title = { Text(stringResource(Res.string.settings_group_about)) }, content = {
@@ -130,7 +137,11 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
                         Icon(if (keyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, stringResource(if (keyVisible) Res.string.ui_hide_key else Res.string.ui_show_key))
                     } },
                 )
-                if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                AnimatedVisibility(
+                    visible = errorMessage.isNotBlank(), enter = Motion.expandVerticalEnter(), exit = Motion.shrinkVerticalExit(),
+                ) {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                }
             } },
             confirmButton = { TextButton(enabled = !saving, onClick = {
                 saving = true
@@ -158,7 +169,7 @@ private fun QuotaCard(vm: SettingsViewModel) {
     val colors = MaterialTheme.colorScheme
     val numberStyle = MaterialTheme.typography.bodyLarge.tabularNumbers
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(16.dp).animateContentSize(animationSpec = Motion.emphasizedTween()),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, colors.outlineVariant),
@@ -172,21 +183,24 @@ private fun QuotaCard(vm: SettingsViewModel) {
                 Text(stringResource(Res.string.hint_quota_used, quota.quotaUsed), style = numberStyle)
                 state.remaining?.let { Text(stringResource(Res.string.ui_remaining, it), style = numberStyle) }
                 state.progress?.let { progress ->
+                    val animatedProgress by animateFloatAsState(progress.coerceIn(0f, 1f), Motion.emphasizedTween())
                     LinearProgressIndicator(
-                        progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest,
+                        progress = { animatedProgress }, modifier = Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest,
                     )
                 }
                 if (state.progress == null) Text(stringResource(Res.string.ui_quota_unknown))
                 if (state.exhausted && !state.stale) Text(stringResource(Res.string.ui_quota_exhausted))
             }
-            when (state.phase) {
-                QuotaPhase.NotLoaded -> Text(stringResource(Res.string.ui_quota_unknown))
-                QuotaPhase.Loading -> {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest)
-                    Text(stringResource(Res.string.ui_loading))
+            AnimatedContent(targetState = state.phase, transitionSpec = { Motion.fadeTransform() }) { phase ->
+                when (phase) {
+                    QuotaPhase.NotLoaded -> Text(stringResource(Res.string.ui_quota_unknown))
+                    QuotaPhase.Loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = colors.surfaceContainerHighest)
+                        Text(stringResource(Res.string.ui_loading))
+                    }
+                    QuotaPhase.Error -> Text(stringResource(Res.string.ui_quota_failed), color = MaterialTheme.colorScheme.error)
+                    QuotaPhase.Ready -> Unit
                 }
-                QuotaPhase.Error -> Text(stringResource(Res.string.ui_quota_failed), color = MaterialTheme.colorScheme.error)
-                QuotaPhase.Ready -> Unit
             }
             OutlinedButton(onClick = { vm.refreshQuota() }, enabled = state.phase != QuotaPhase.Loading) { Text(stringResource(Res.string.drawer_api_quota_refresh)) }
         }

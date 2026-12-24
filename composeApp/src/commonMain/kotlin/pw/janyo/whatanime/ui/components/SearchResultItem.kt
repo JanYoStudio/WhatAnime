@@ -1,5 +1,8 @@
 package pw.janyo.whatanime.ui.components
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -40,6 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.ui.theme.tabularNumbers
 import pw.janyo.whatanime.utils.*
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 
 internal val SearchAnimeResultItem.displayTitle: String
@@ -57,8 +61,15 @@ internal fun SearchAnimeResultItem.subtitle(): String = listOfNotNull(
 @Composable
 internal fun Modifier.focusBackground(focused: Boolean): Modifier {
     val colors = MaterialTheme.colorScheme
-    return if (!focused) this else background(colors.primaryContainer.copy(alpha = 0.60f)).drawBehind {
-        drawRect(colors.primary, size = Size(3.dp.toPx(), size.height))
+    val background by animateColorAsState(
+        colors.primaryContainer.copy(alpha = if (focused) 0.60f else 0f), Motion.quickTween(),
+    )
+    val emphasis by animateFloatAsState(if (focused) 1f else 0f, Motion.standardTween())
+    return drawBehind {
+        drawRect(background)
+        val height = size.height * emphasis
+        drawRect(colors.primary, topLeft = Offset(0f, (size.height - height) / 2f),
+            size = Size(3.dp.toPx(), height), alpha = emphasis)
     }
 }
 
@@ -111,11 +122,21 @@ internal fun SearchResultItem(
             val subtitle = result.subtitle()
             if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall.tabularNumbers,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val prefix = if (focused) stringResource(Res.string.ui_comparing) + " · " else ""
-            val similarityA11y = prefix + stringResource(Res.string.ui_similarity, result.percentage)
-            Text(prefix + result.percentage, modifier = Modifier.semantics { contentDescription = similarityA11y },
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge.tabularNumbers, fontWeight = FontWeight.Bold)
+            val prefix = stringResource(Res.string.ui_comparing) + " · "
+            val similarityA11y = (if (focused) prefix else "") + stringResource(Res.string.ui_similarity, result.percentage)
+            val style = MaterialTheme.typography.labelLarge.tabularNumbers.copy(
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
+            )
+            Row(Modifier.clearAndSetSemantics { contentDescription = similarityA11y }) {
+                AnimatedVisibility(
+                    visible = focused,
+                    enter = expandHorizontally(Motion.standardTween()) + fadeIn(Motion.quickTween()),
+                    exit = shrinkHorizontally(Motion.quickTween()) + fadeOut(Motion.quickTween()),
+                ) {
+                    Text(prefix, style = style)
+                }
+                Text(result.percentage, style = style)
+            }
         }
         MoreButton(onMenu)
     }

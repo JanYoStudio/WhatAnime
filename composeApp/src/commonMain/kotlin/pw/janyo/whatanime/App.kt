@@ -1,7 +1,6 @@
 package pw.janyo.whatanime
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,13 +10,13 @@ import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -32,6 +31,7 @@ import pw.janyo.whatanime.model.PlaybackPhase
 import pw.janyo.whatanime.ui.components.*
 import pw.janyo.whatanime.ui.navigation.*
 import pw.janyo.whatanime.ui.screen.BackHandler
+import pw.janyo.whatanime.ui.theme.Motion
 import pw.janyo.whatanime.ui.theme.WhatAnimeTheme
 import pw.janyo.whatanime.viewmodel.PlaybackCoordinator
 import whatanime.composeapp.generated.resources.*
@@ -51,13 +51,13 @@ fun App() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
-    val selected = when {
-        destination?.hasRoute<RouteHistory>() == true -> TopLevelDestination.History
-        destination?.hasRoute<RouteSettings>() == true -> TopLevelDestination.Settings
-        else -> TopLevelDestination.Search
+    var selectedTab by rememberSaveable { mutableStateOf(TopLevelDestination.Search) }
+    val stateHolder = rememberSaveableStateHolder()
+    val topLevel = destination == null || destination.hasRoute<RouteMain>()
+    fun selectTopLevel(target: TopLevelDestination) {
+        selectedTab = target
+        if (!topLevel) navController.popBackStack<RouteMain>(inclusive = false)
     }
-    val topLevel = destination == null || destination.hasRoute<RouteMain>() ||
-        destination.hasRoute<RouteHistory>() || destination.hasRoute<RouteSettings>()
     DisposableEffect(lifecycleOwner, playback) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) playback.onBackground()
@@ -68,37 +68,33 @@ fun App() {
             playback.dispose()
         }
     }
-    LaunchedEffect(destination?.route) { playback.close() }
+    LaunchedEffect(destination?.route, selectedTab) { playback.close() }
     val rootBackAction = backAction(
         overlay = playbackState.phase != PlaybackPhase.Closed,
         detail = !topLevel,
-        destination = selected,
+        destination = selectedTab,
     )
     BackHandler(rootBackAction == BackAction.Search) {
-        navController.selectTopLevel(TopLevelDestination.Search)
+        selectTopLevel(TopLevelDestination.Search)
     }
     WhatAnimeTheme {
         Surface(Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val layout = layoutFor(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale, showNavigation = false)
-                CompositionLocalProvider(LocalNavController provides navController, LocalLayoutSpec provides layout) {
+                CompositionLocalProvider(
+                    LocalNavController provides navController,
+                    LocalLayoutSpec provides layout,
+                    LocalTopLevelNavigator provides ::selectTopLevel,
+                ) {
                     NavHost(
                         navController = navController,
                         startDestination = RouteRoot,
                         modifier = Modifier.fillMaxSize(),
-                        enterTransition = {
-                            if (initialState.destination.isTopLevelPage() && targetState.destination.isTopLevelPage()) EnterTransition.None else pageEnter()
-                        },
-                        exitTransition = {
-                            if (initialState.destination.isTopLevelPage() && targetState.destination.isTopLevelPage()) ExitTransition.None else pageExit()
-                        },
-                        popEnterTransition = {
-                            if (initialState.destination.isTopLevelPage() && targetState.destination.isTopLevelPage()) EnterTransition.None else pagePopEnter()
-                        },
-                        popExitTransition = {
-                            if (initialState.destination.isTopLevelPage() && targetState.destination.isTopLevelPage()) ExitTransition.None else pagePopExit()
-                        },
-                    ) { appNavGraph(navController) }
+                        enterTransition = { pageEnter() },
+                        exitTransition = { pageExit() },
+                        popEnterTransition = { pagePopEnter() },
+                        popExitTransition = { pagePopExit() },
+                    ) { appNavGraph(navController, stateHolder) { selectedTab } }
                     BuildVideoDialog()
                 }
             }
@@ -108,7 +104,12 @@ fun App() {
 
 // 主入口的导航栏属于该页面，一起参与层级转场；返回手势结束时不再突然增减内容高度。
 @Composable
-internal fun TopLevelPage(selected: TopLevelDestination, navController: NavController, content: @Composable () -> Unit) {
+internal fun TopLevelShell(
+    selected: TopLevelDestination,
+    stateHolder: SaveableStateHolder,
+    content: @Composable (TopLevelDestination) -> Unit,
+) {
+    val selectTopLevel = LocalTopLevelNavigator.current
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val layout = layoutFor(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
@@ -130,7 +131,7 @@ internal fun TopLevelPage(selected: TopLevelDestination, navController: NavContr
                                             unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant,
                                             indicatorColor = colors.primaryContainer,
                                         ),
-                                        selected = selected == tab, onClick = { navController.selectTopLevel(tab) },
+                                        selected = selected == tab, onClick = { selectTopLevel(tab) },
                                         icon = { Icon(tabIcon(tab), contentDescription = if (showLabel) null else label) },
                                         label = if (showLabel) ({ Text(label) }) else null,
                                     )
@@ -138,7 +139,14 @@ internal fun TopLevelPage(selected: TopLevelDestination, navController: NavContr
                             }
                             VerticalDivider(thickness = 1.dp, color = colors.outlineVariant)
                         }
-                        Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            AnimatedContent(
+                                targetState = selected, transitionSpec = { Motion.fadeTransform() },
+                                modifier = Modifier.fillMaxSize(),
+                            ) { tab ->
+                                stateHolder.SaveableStateProvider(tab) { content(tab) }
+                            }
+                        }
                     }
                     if (layout.navigation == NavigationKind.Bottom) {
                         HorizontalDivider(thickness = 1.dp, color = colors.outlineVariant)
@@ -151,7 +159,7 @@ internal fun TopLevelPage(selected: TopLevelDestination, navController: NavContr
                                         unselectedIconColor = colors.onSurfaceVariant, unselectedTextColor = colors.onSurfaceVariant,
                                         indicatorColor = colors.primaryContainer,
                                     ),
-                                    selected = selected == tab, onClick = { navController.selectTopLevel(tab) },
+                                    selected = selected == tab, onClick = { selectTopLevel(tab) },
                                     icon = { Icon(tabIcon(tab), contentDescription = null) }, label = { Text(label) },
                                 )
                             }

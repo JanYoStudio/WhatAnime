@@ -1,5 +1,8 @@
 package pw.janyo.whatanime.ui.components
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +48,7 @@ import pw.janyo.whatanime.utils.formatClipTime
 import pw.janyo.whatanime.utils.formatCompactTimeRange
 import pw.janyo.whatanime.utils.formatDecimal
 import pw.janyo.whatanime.viewmodel.PlaybackCoordinator
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 
 private const val VideoAspectRatio = 16f / 9f
@@ -173,7 +177,9 @@ private fun PlaybackCanvas(sessionId: Long, coordinator: PlaybackCoordinator, bu
             }
         }
         Box(Modifier.fillMaxWidth().height(2.dp)) {
-            if (buffering) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = buffering, enter = fadeIn(Motion.quickTween()), exit = fadeOut(Motion.quickTween()),
+            ) {
                 LinearProgressIndicator(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -183,27 +189,40 @@ private fun PlaybackCanvas(sessionId: Long, coordinator: PlaybackCoordinator, bu
 @Composable
 private fun PlaybackControls(state: PlaybackState, coordinator: PlaybackCoordinator, initialLoading: Boolean) {
     val colors = MaterialTheme.colorScheme
-    Row(
+    Box(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).minimumInteractiveComponentSize(),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        if (initialLoading) {
-            LinearProgressIndicator(
-                Modifier.fillMaxWidth(), color = colors.primary, trackColor = colors.surfaceContainerHighest,
-            )
-        } else {
-            ClipProgress(state, coordinator::seekTo)
+        AnimatedContent(
+            targetState = initialLoading, transitionSpec = { Motion.fadeTransform() },
+            modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center,
+        ) { loading ->
+            if (loading) {
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth().height(4.dp), color = colors.primary, trackColor = colors.surfaceContainerHighest,
+                )
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ClipProgress(state, coordinator::seekTo)
+                }
+            }
         }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (initialLoading) {
-            Text(
-                stringResource(Res.string.ui_loading_clip), modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-            )
-        } else {
-            PlayPauseButton(state.phase, coordinator::togglePlayPause)
-            Spacer(Modifier.weight(1f))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            AnimatedContent(
+                targetState = initialLoading, transitionSpec = { Motion.fadeTransform() },
+                contentAlignment = Alignment.CenterStart,
+            ) { loading ->
+                if (loading) {
+                    Text(
+                        stringResource(Res.string.ui_loading_clip),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    )
+                } else {
+                    PlayPauseButton(state.phase, coordinator::togglePlayPause)
+                }
+            }
         }
         PlaybackToggle(
             active = state.isLooping, onClick = coordinator::toggleLoop, icon = Icons.Filled.Repeat,
@@ -259,14 +278,16 @@ private fun RowScope.ClipProgress(state: PlaybackState, onSeek: (Float) -> Unit)
 @Composable
 private fun PlayPauseButton(phase: PlaybackPhase, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val (icon, label) = when (phase) {
-        PlaybackPhase.Playing -> Icons.Filled.Pause to Res.string.ui_pause
-        PlaybackPhase.Ended -> Icons.Filled.Replay to Res.string.ui_replay
-        else -> Icons.Filled.PlayArrow to Res.string.ui_play
-    }
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Box(Modifier.size(40.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, stringResource(label), modifier = Modifier.size(22.dp), tint = colors.onPrimary)
+            AnimatedContent(targetState = phase, transitionSpec = { Motion.iconSwapTransform() }) { current ->
+                val (icon, label) = when (current) {
+                    PlaybackPhase.Playing -> Icons.Filled.Pause to Res.string.ui_pause
+                    PlaybackPhase.Ended -> Icons.Filled.Replay to Res.string.ui_replay
+                    else -> Icons.Filled.PlayArrow to Res.string.ui_play
+                }
+                Icon(icon, stringResource(label), modifier = Modifier.size(22.dp), tint = colors.onPrimary)
+            }
         }
     }
 }
@@ -274,20 +295,25 @@ private fun PlayPauseButton(phase: PlaybackPhase, onClick: () -> Unit) {
 @Composable
 private fun PlaybackToggle(active: Boolean, onClick: () -> Unit, icon: ImageVector, label: String) {
     val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (active) colors.primaryContainer else Color.Transparent, Motion.quickTween())
+    val tint by animateColorAsState(if (active) colors.primary else colors.onSurfaceVariant, Motion.quickTween())
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp).semantics { selected = active }) {
         Box(
-            Modifier.size(36.dp).background(if (active) colors.primaryContainer else Color.Transparent, CircleShape),
+            Modifier.size(36.dp).background(fill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, tint = if (active) colors.primary else colors.onSurfaceVariant)
+            Icon(icon, label, tint = tint)
         }
     }
 }
 
 @Composable
 private fun PlaybackError(coordinator: PlaybackCoordinator) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val opacity by animateFloatAsState(if (entered) 1f else 0f, Motion.standardTween())
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.graphicsLayer { alpha = opacity }.verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)

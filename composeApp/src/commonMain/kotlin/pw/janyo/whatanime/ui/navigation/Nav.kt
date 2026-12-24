@@ -4,46 +4,44 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 import org.koin.compose.viewmodel.koinViewModel
-import pw.janyo.whatanime.TopLevelPage
+import pw.janyo.whatanime.TopLevelShell
 import pw.janyo.whatanime.ui.screen.AboutScreen
 import pw.janyo.whatanime.ui.screen.DetailScreen
 import pw.janyo.whatanime.ui.screen.HistoryScreen
 import pw.janyo.whatanime.ui.screen.MainScreen
 import pw.janyo.whatanime.ui.screen.SettingsScreen
 
+val LocalTopLevelNavigator = compositionLocalOf<(TopLevelDestination) -> Unit> { {} }
 val LocalNavController = compositionLocalOf<NavController?> { null }
 
 @Serializable object RouteRoot
 @Serializable object RouteMain
 @Serializable object RouteAbout
-@Serializable object RouteHistory
 @Serializable data class RouteDetail(val historyId: Int)
-@Serializable object RouteSettings
 
-fun NavGraphBuilder.appNavGraph(navController: NavController) {
+internal fun NavGraphBuilder.appNavGraph(
+    navController: NavController,
+    stateHolder: SaveableStateHolder,
+    selectedTab: () -> TopLevelDestination,
+) {
     navigation<RouteRoot>(startDestination = RouteMain) {
         composable<RouteMain> { entry ->
             val root = remember(entry) { navController.getBackStackEntry<RouteRoot>() }
-            TopLevelPage(TopLevelDestination.Search, navController) {
-                MainScreen(koinViewModel(viewModelStoreOwner = root))
-            }
-        }
-        composable<RouteHistory> { entry ->
-            val root = remember(entry) { navController.getBackStackEntry<RouteRoot>() }
-            TopLevelPage(TopLevelDestination.History, navController) {
-                HistoryScreen(koinViewModel(viewModelStoreOwner = root))
-            }
-        }
-        composable<RouteSettings> { entry ->
-            val root = remember(entry) { navController.getBackStackEntry<RouteRoot>() }
-            TopLevelPage(TopLevelDestination.Settings, navController) {
-                SettingsScreen(koinViewModel(viewModelStoreOwner = root))
+            val selected = selectedTab()
+            TopLevelShell(selected, stateHolder) { tab ->
+                when (tab) {
+                    TopLevelDestination.Search -> MainScreen(koinViewModel(viewModelStoreOwner = root))
+                    TopLevelDestination.History -> HistoryScreen(
+                        koinViewModel(viewModelStoreOwner = root), active = selected == tab,
+                    )
+                    TopLevelDestination.Settings -> SettingsScreen(koinViewModel(viewModelStoreOwner = root))
+                }
             }
         }
         composable<RouteAbout> { AboutScreen() }
@@ -51,24 +49,5 @@ fun NavGraphBuilder.appNavGraph(navController: NavController) {
             val detail: RouteDetail = entry.toRoute()
             DetailScreen(detail.historyId)
         }
-    }
-}
-
-fun NavController.selectTopLevel(destination: TopLevelDestination) {
-    val alreadySelected = when (destination) {
-        TopLevelDestination.Search -> currentDestination?.hasRoute<RouteMain>() == true
-        TopLevelDestination.History -> currentDestination?.hasRoute<RouteHistory>() == true
-        TopLevelDestination.Settings -> currentDestination?.hasRoute<RouteSettings>() == true
-    }
-    if (alreadySelected) return
-    val options: androidx.navigation.NavOptionsBuilder.() -> Unit = {
-        popUpTo<RouteMain> { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-    when (destination) {
-        TopLevelDestination.Search -> navigate(RouteMain, options)
-        TopLevelDestination.History -> navigate(RouteHistory, options)
-        TopLevelDestination.Settings -> navigate(RouteSettings, options)
     }
 }

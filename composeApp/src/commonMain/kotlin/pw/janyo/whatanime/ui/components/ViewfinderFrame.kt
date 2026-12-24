@@ -1,5 +1,6 @@
 package pw.janyo.whatanime.ui.components
 
+import androidx.compose.animation.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import pw.janyo.whatanime.LocalLayoutSpec
 import pw.janyo.whatanime.utils.nameOrNull
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 
 private val cacheFileNamePattern = Regex("[0-9a-fA-F]{32}")
@@ -53,17 +55,23 @@ internal fun SearchHome(
     }
     val controls: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                stringResource(if (image == null) Res.string.hint_select_to_search else Res.string.hint_searching),
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            )
-            Text(
-                if (image == null) stringResource(Res.string.ui_image_limit)
-                else fileName ?: stringResource(Res.string.ui_current_image),
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (interrupted) Text(stringResource(Res.string.ui_interrupted), textAlign = TextAlign.Center)
+            AnimatedContent(targetState = image == null, transitionSpec = { Motion.fadeTransform() }) { idle ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(if (idle) Res.string.hint_select_to_search else Res.string.hint_searching),
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        if (idle) stringResource(Res.string.ui_image_limit)
+                        else fileName ?: stringResource(Res.string.ui_current_image),
+                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            AnimatedVisibility(visible = interrupted, enter = Motion.expandVerticalEnter(), exit = Motion.shrinkVerticalExit()) {
+                Text(stringResource(Res.string.ui_interrupted), textAlign = TextAlign.Center)
+            }
             Button(
                 onClick = onChoose, enabled = !busy, shape = MaterialTheme.shapes.large,
                 modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 56.dp),
@@ -109,17 +117,24 @@ private fun ViewfinderFrame(
     Box(modifier.clickable(enabled = !busy, role = Role.Button, onClick = onChoose)
         .semantics { contentDescription = label }) {
         Box(Modifier.fillMaxSize().padding(frameInset).clip(RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
-            if (image == null) {
-                val art = if (colors.surface.luminance() < 0.5f) Res.drawable.illustration_home_night
-                    else Res.drawable.illustration_home_day
-                Image(painterResource(art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                SubcomposeAsyncImage(
-                    model = originalRequest(image, imageCacheSalt), contentDescription = null,
-                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                )
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.35f)))
-                CircularProgressIndicator(color = colors.primary)
+            AnimatedContent(targetState = image, transitionSpec = { Motion.fadeTransform() }) { current ->
+                if (current == null) {
+                    val art = if (colors.surface.luminance() < 0.5f) Res.drawable.illustration_home_night
+                        else Res.drawable.illustration_home_day
+                    Image(painterResource(art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    SubcomposeAsyncImage(
+                        model = originalRequest(current, imageCacheSalt), contentDescription = null,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = image != null, enter = fadeIn(Motion.standardTween()), exit = fadeOut(Motion.quickTween()),
+            ) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = colors.primary)
+                }
             }
         }
         Canvas(Modifier.matchParentSize()) {

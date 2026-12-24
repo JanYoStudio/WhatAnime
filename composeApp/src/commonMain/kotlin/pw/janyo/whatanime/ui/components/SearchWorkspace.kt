@@ -1,5 +1,6 @@
 package pw.janyo.whatanime.ui.components
 
+import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -30,6 +31,7 @@ import pw.janyo.whatanime.ui.theme.tabularNumbers
 import pw.janyo.whatanime.utils.SavedTimeKind
 import pw.janyo.whatanime.utils.formatCompactTimeRange
 import pw.janyo.whatanime.utils.savedTimeParts
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 import kotlin.time.Clock
 
@@ -63,7 +65,7 @@ internal fun SearchWorkspace(
         }
     }
     val timeColumnMinWidth = if (hasHourTimestamp) 72.dp else 56.dp
-    val focused = results.getOrNull(keys.indexOf(focusedCandidateKey)) ?: results.firstOrNull()
+    val focused = focusedCandidateKey?.takeIf { it in keys } ?: keys.firstOrNull()
     val menuOpen = remember(image, imageCacheSalt) { mutableStateOf(false) }
     var menuItem by remember(image, imageCacheSalt) { mutableStateOf<SearchAnimeResultItem?>(null) }
     var originalOpen by remember(image, imageCacheSalt) { mutableStateOf(false) }
@@ -87,23 +89,30 @@ internal fun SearchWorkspace(
             else -> 240.dp
         }
         val header: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!previewExpired && focused != null) {
-                    Comparison(image, imageCacheSalt, openOriginal, focused, preferWebp, maxImageHeight) {
-                        onPlay(focused)
-                    }
-                } else {
-                    if (image != null) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            OriginalImage(image, imageCacheSalt, hero = true, openOriginal,
-                                Modifier.heightIn(max = maxHeroHeight).aspectRatio(16f / 9f))
+            AnimatedContent(
+                targetState = previewExpired || focused == null,
+                transitionSpec = { Motion.fadeTransform() },
+            ) { showHero ->
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!showHero && focused != null) {
+                        Comparison(image, imageCacheSalt, openOriginal, focused, keys, results, preferWebp, maxImageHeight) {
+                            if (!previewExpired) onPlay(it)
                         }
+                    } else {
+                        if (image != null) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                OriginalImage(image, imageCacheSalt, hero = true, openOriginal,
+                                    Modifier.heightIn(max = maxHeroHeight).aspectRatio(16f / 9f))
+                            }
+                        }
+                        if (previewExpired && savedAt != null && results.isNotEmpty()) {
+                            ExpirySummary(savedAt, results.size)
+                        }
+                        status()
                     }
-                    if (previewExpired && savedAt != null && results.isNotEmpty()) {
-                        ExpirySummary(savedAt, results.size)
-                    }
-                    status()
                 }
             }
         }
@@ -122,20 +131,22 @@ internal fun SearchWorkspace(
                         menuItem = result
                         menuOpen.value = true
                     }
-                    if (previewExpired) {
-                        ExpiredResultItem(result, openMenu, timeColumnMinWidth)
-                    } else {
-                        SearchResultItem(
-                            result, preferWebp, keys[index] == focusedCandidateKey,
-                            onPlay = { onPlay(result) },
-                            onFocus = {
-                                onSelect(keys[index])
-                                if (!dual && listState.firstVisibleItemIndex > 0) {
-                                    scope.launch { listState.animateScrollToItem(0) }
-                                }
-                            },
-                            onMenu = openMenu,
-                        )
+                    AnimatedContent(targetState = previewExpired, transitionSpec = { Motion.fadeTransform() }) { expired ->
+                        if (expired) {
+                            ExpiredResultItem(result, openMenu, timeColumnMinWidth)
+                        } else {
+                            SearchResultItem(
+                                result, preferWebp, keys[index] == focusedCandidateKey,
+                                onPlay = { if (!previewExpired) onPlay(result) },
+                                onFocus = {
+                                    onSelect(keys[index])
+                                    if (!dual && listState.firstVisibleItemIndex > 0) {
+                                        scope.launch { listState.animateScrollToItem(0) }
+                                    }
+                                },
+                                onMenu = openMenu,
+                            )
+                        }
                     }
                     ResultDivider()
                 }
@@ -164,7 +175,8 @@ private fun ResultDivider() {
 @Composable
 private fun Comparison(
     image: PlatformFile?, imageCacheSalt: Long, onOpen: () -> Unit,
-    result: SearchAnimeResultItem, preferWebp: Boolean, maxImageHeight: Dp, onPlay: () -> Unit,
+    focusedCandidateKey: String, keys: List<String>, results: List<SearchAnimeResultItem>,
+    preferWebp: Boolean, maxImageHeight: Dp, onPlay: (SearchAnimeResultItem) -> Unit,
 ) {
     val tile = Modifier.heightIn(max = maxImageHeight).aspectRatio(16f / 9f)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,22 +187,32 @@ private fun Comparison(
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CandidateImage(result, preferWebp, onPlay, tile.clip(MaterialTheme.shapes.small))
+            AnimatedContent(
+                targetState = focusedCandidateKey, transitionSpec = { Motion.fadeTransform() },
+                modifier = tile.clip(MaterialTheme.shapes.small),
+            ) { key ->
+                results.getOrNull(keys.indexOf(key))?.let { result ->
+                    CandidateImage(result, preferWebp, { onPlay(result) }, Modifier.fillMaxSize())
+                }
+            }
             Text(stringResource(Res.string.ui_candidate_image), style = MaterialTheme.typography.labelMedium)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
-            ResultTitle(result)
-            val subtitle = result.subtitle()
-            if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium.tabularNumbers,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AnimatedContent(targetState = focusedCandidateKey, transitionSpec = { Motion.fadeTransform() }) { key ->
+        val result = results.getOrNull(keys.indexOf(key)) ?: return@AnimatedContent
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                ResultTitle(result)
+                val subtitle = result.subtitle()
+                if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodyMedium.tabularNumbers,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val similarityA11y = stringResource(Res.string.ui_similarity, result.percentage)
+            Text(result.percentage, modifier = Modifier.semantics { contentDescription = similarityA11y },
+                style = MaterialTheme.typography.headlineSmall.tabularNumbers,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
-        val similarityA11y = stringResource(Res.string.ui_similarity, result.percentage)
-        Text(result.percentage, modifier = Modifier.semantics { contentDescription = similarityA11y },
-            style = MaterialTheme.typography.headlineSmall.tabularNumbers,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
     }
 }
 

@@ -1,5 +1,11 @@
 package pw.janyo.whatanime.ui.components
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,6 +42,7 @@ import coil3.request.ImageRequest
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.path
 import org.jetbrains.compose.resources.stringResource
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 
 @Composable
@@ -94,38 +101,63 @@ internal expect fun FullscreenDialog(onDismissRequest: () -> Unit, content: @Com
 internal fun OriginalImageDialog(image: PlatformFile, imageCacheSalt: Long, onDismiss: () -> Unit) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     FullscreenDialog(onDismissRequest = onDismiss) {
+        var entered by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { entered = true }
+        val enterAlpha by animateFloatAsState(if (entered) 1f else 0f, Motion.standardTween())
         Box(
-            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing),
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = enterAlpha)).windowInsetsPadding(WindowInsets.safeDrawing),
             contentAlignment = Alignment.Center,
         ) {
             var viewport by remember { mutableStateOf(IntSize.Zero) }
             var source by remember { mutableStateOf(Size.Zero) }
             var scale by remember { mutableFloatStateOf(1f) }
             var offset by remember { mutableStateOf(Offset.Zero) }
+            val scope = rememberCoroutineScope()
+            var zoomJob by remember { mutableStateOf<Job?>(null) }
+
+            fun anchoredOffset(point: Offset, next: Float, pan: Offset = Offset.Zero): Offset {
+                val fit = minOf(viewport.width / source.width, viewport.height / source.height)
+                val x = ((source.width * fit * next - viewport.width) / 2f).coerceAtLeast(0f)
+                val y = ((source.height * fit * next - viewport.height) / 2f).coerceAtLeast(0f)
+                val center = Offset(viewport.width / 2f, viewport.height / 2f)
+                val anchor = if (point.isSpecified) point - center else Offset.Zero
+                val moved = anchor + (offset - anchor) * (next / scale) + pan
+                return Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y))
+            }
+
             val transform = rememberTransformableState { centroid, zoom, pan, _ ->
+                zoomJob?.cancel()
+                zoomJob = null
                 if (source.width > 0 && source.height > 0) {
                     val next = (scale * zoom).coerceIn(1f, 4f)
-                    val fit = minOf(viewport.width / source.width, viewport.height / source.height)
-                    val x = ((source.width * fit * next - viewport.width) / 2f).coerceAtLeast(0f)
-                    val y = ((source.height * fit * next - viewport.height) / 2f).coerceAtLeast(0f)
-                    val center = Offset(viewport.width / 2f, viewport.height / 2f)
-                    val anchor = if (centroid.isSpecified) centroid - center else Offset.Zero
-                    val moved = anchor + (offset - anchor) * (next / scale) + pan
-                    offset = Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y))
+                    offset = anchoredOffset(centroid, next, pan)
                     scale = next
                 }
             }
             Box(
                 Modifier.fillMaxSize().clipToBounds().onSizeChanged {
+                    zoomJob?.cancel()
+                    zoomJob = null
                     viewport = it
                     scale = 1f
                     offset = Offset.Zero
                 }.transformable(transform)
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onDoubleTap = {
-                                scale = if (scale <= 1.01f) 2f else 1f
-                                offset = Offset.Zero
+                            onDoubleTap = { tapOffset ->
+                                zoomJob?.cancel()
+                                if (source.width > 0 && source.height > 0) {
+                                    val startScale = scale
+                                    val startOffset = offset
+                                    val targetScale = if (scale <= 1.01f) 2.2f else 1f
+                                    val targetOffset = if (targetScale == 1f) Offset.Zero else anchoredOffset(tapOffset, targetScale)
+                                    zoomJob = scope.launch {
+                                        animate(0f, 1f, animationSpec = Motion.emphasizedTween()) { progress, _ ->
+                                            scale = lerp(startScale, targetScale, progress)
+                                            offset = lerp(startOffset, targetOffset, progress)
+                                        }
+                                    }
+                                }
                             },
                             onTap = { if (scale <= 1.01f) currentOnDismiss() },
                         )
@@ -136,6 +168,7 @@ internal fun OriginalImageDialog(image: PlatformFile, imageCacheSalt: Long, onDi
                     contentDescription = stringResource(Res.string.ui_original_image),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
+                        alpha = enterAlpha
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x
@@ -153,7 +186,7 @@ internal fun OriginalImageDialog(image: PlatformFile, imageCacheSalt: Long, onDi
                 )
             }
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(48.dp)
-                .background(Color.Black.copy(alpha = 0.56f), CircleShape)) {
+                .graphicsLayer { alpha = enterAlpha }.background(Color.Black.copy(alpha = 0.56f), CircleShape)) {
                 Icon(Icons.Outlined.Close, stringResource(Res.string.ui_close), tint = Color.White)
             }
         }

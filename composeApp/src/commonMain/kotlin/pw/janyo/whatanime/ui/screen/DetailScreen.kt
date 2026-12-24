@@ -1,5 +1,7 @@
 package pw.janyo.whatanime.ui.screen
 
+import androidx.compose.animation.*
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -14,6 +16,7 @@ import pw.janyo.whatanime.model.DetailPhase
 import pw.janyo.whatanime.ui.components.*
 import pw.janyo.whatanime.ui.navigation.*
 import pw.janyo.whatanime.viewmodel.DetailViewModel
+import pw.janyo.whatanime.ui.theme.Motion
 import whatanime.composeapp.generated.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -24,6 +27,7 @@ fun DetailScreen(historyId: Int) {
     val preferWebp by vm.preferWebp.collectAsState()
     val notice by vm.notice.collectAsState()
     val navController = LocalNavController.current!!
+    val selectTopLevel = LocalTopLevelNavigator.current
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
     ObservePreviewExpiry(state.savedAt, state.previewExpired) { vm.refreshPreviewExpiry() }
@@ -40,24 +44,37 @@ fun DetailScreen(historyId: Int) {
             navigationIcon = { IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.ui_back)) } },
         ) }, snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        SearchWorkspace(
-            preferWebp = preferWebp, image = state.image, results = state.results,
-            listState = listState, modifier = Modifier.padding(padding).fillMaxSize(),
-            savedAt = state.savedAt, previewExpired = state.previewExpired,
-            focusedCandidateKey = state.focusedCandidateKey, onSelect = vm::selectCandidate, onPlay = vm::playVideo,
-            status = {
-                when (state.phase) {
-                    DetailPhase.Loading -> Text(stringResource(Res.string.ui_loading))
-                    DetailPhase.Ready -> Unit
-                    DetailPhase.Empty -> WorkspaceMessage(stringResource(Res.string.hint_no_result))
-                    DetailPhase.FilteredEmpty -> WorkspaceMessage(stringResource(Res.string.ui_filtered_empty), stringResource(Res.string.action_settings)) {
-                        navController.selectTopLevel(TopLevelDestination.Settings)
-                    }
-                    DetailPhase.NotFound -> WorkspaceMessage(stringResource(Res.string.ui_history_missing), stringResource(Res.string.action_history)) { navController.popBackStack() }
-                    DetailPhase.Error -> WorkspaceMessage(stringResource(Res.string.hint_unknown_error), stringResource(Res.string.ui_retry)) { vm.loadHistoryDetail(historyId) }
-                    DetailPhase.Legacy -> WorkspaceMessage(stringResource(Res.string.hint_data_convert_no_detail_in_history))
+        val isLoading = state.phase == DetailPhase.Loading
+        AnimatedContent(
+            targetState = isLoading, transitionSpec = { Motion.fadeTransform() },
+            modifier = Modifier.padding(padding).fillMaxSize(),
+        ) { loading ->
+            if (loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
                 }
-            },
-        )
+            } else {
+                SearchWorkspace(
+                    preferWebp = preferWebp, image = state.image, results = state.results,
+                    listState = listState, modifier = Modifier.fillMaxSize(),
+                    savedAt = state.savedAt, previewExpired = state.previewExpired,
+                    focusedCandidateKey = state.focusedCandidateKey, onSelect = vm::selectCandidate, onPlay = vm::playVideo,
+                    status = {
+                        AnimatedContent(targetState = state.phase, transitionSpec = { Motion.fadeTransform() }) { phase ->
+                            when (phase) {
+                                DetailPhase.Loading, DetailPhase.Ready -> Unit
+                                DetailPhase.Empty -> WorkspaceMessage(stringResource(Res.string.hint_no_result))
+                                DetailPhase.FilteredEmpty -> WorkspaceMessage(stringResource(Res.string.ui_filtered_empty), stringResource(Res.string.action_settings)) {
+                                    selectTopLevel(TopLevelDestination.Settings)
+                                }
+                                DetailPhase.NotFound -> WorkspaceMessage(stringResource(Res.string.ui_history_missing), stringResource(Res.string.action_history)) { navController.popBackStack() }
+                                DetailPhase.Error -> WorkspaceMessage(stringResource(Res.string.hint_unknown_error), stringResource(Res.string.ui_retry)) { vm.loadHistoryDetail(historyId) }
+                                DetailPhase.Legacy -> WorkspaceMessage(stringResource(Res.string.hint_data_convert_no_detail_in_history))
+                            }
+                        }
+                    },
+                )
+            }
+        }
     }
 }
