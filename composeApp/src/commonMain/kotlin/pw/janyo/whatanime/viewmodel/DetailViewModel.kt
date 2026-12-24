@@ -17,6 +17,7 @@ import pw.janyo.whatanime.model.DetailPhase
 import pw.janyo.whatanime.model.DetailState
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPreferences
+import pw.janyo.whatanime.model.toPreviewMetadata
 import pw.janyo.whatanime.repository.HistoryGateway
 import pw.janyo.whatanime.repository.HistoryLookup
 import whatanime.composeapp.generated.resources.Res
@@ -107,7 +108,7 @@ class DetailViewModel(
             viewModelScope.launch { mutableNotice.value = expiredMessage() }
             return
         }
-        playback.play(result.video, savedAt)
+        playback.play(result.video, savedAt, result.toPreviewMetadata())
     }
 
     fun acknowledgeNotice() { mutableNotice.value = "" }

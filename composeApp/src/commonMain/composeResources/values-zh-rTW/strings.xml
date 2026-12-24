@@ -128,6 +128,15 @@
     <string name="ui_debug">故障排查</string>
     <string name="ui_more">詳情與操作</string>
     <string name="ui_play">播放預覽</string>
+    <string name="ui_pause">暫停</string>
+    <string name="ui_replay">重播</string>
+    <string name="ui_loading_clip">正在載入片段…</string>
+    <string name="ui_clip_load_failed">片段載入失敗</string>
+    <string name="ui_loop_on">關閉循環播放</string>
+    <string name="ui_loop_off">開啟循環播放</string>
+    <string name="ui_mute">靜音</string>
+    <string name="ui_unmute">取消靜音</string>
+    <string name="ui_seek_bar">播放進度</string>
     <string name="ui_similarity">相似度：%1$s</string>
     <string name="ui_episode">第 %1$s 集</string>
     <string name="ui_just_now">剛剛</string>

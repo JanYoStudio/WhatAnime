@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,6 +22,7 @@ import kotlin.test.assertTrue
 import pw.janyo.whatanime.model.AnimationHistory
 import pw.janyo.whatanime.model.AniListTitleResult
 import pw.janyo.whatanime.model.PlaybackPhase
+import pw.janyo.whatanime.model.PlaybackPreviewMetadata
 import pw.janyo.whatanime.model.SearchAniListResult
 import pw.janyo.whatanime.model.SearchAnimeResult
 import pw.janyo.whatanime.model.SearchAnimeResultItem
@@ -354,6 +356,33 @@ class HistoryViewModelsTest {
             assertEquals(DetailPhase.Ready, vm.detailState.value.phase)
             assertEquals(keys[1], vm.detailState.value.focusedCandidateKey)
             assertEquals(2, gateway.detailReads)
+        }
+    }
+
+    @Test fun detailPlayVideoForwardsSelectedCandidateMetadata() {
+        val target = candidate.copy(
+            aniList = SearchAniListResult(title = AniListTitleResult("夜映")),
+            fileName = "night.mp4", episode = JsonPrimitive("SP"),
+            from = 3909.5, to = 3910.75, similarity = 0.814,
+            video = "https://example.invalid/night",
+        )
+        val rows = listOf(candidate, target)
+        val gateway = detailGateway()
+        gateway.detail = checkNotNull(gateway.detail).copy(result = SearchAnimeResult(result = rows))
+        detailPreviewTest(gateway) { drain ->
+            vm.loadHistoryDetail(1)
+            drain()
+            vm.selectCandidate(candidateKeys(rows)[1])
+            vm.playVideo(vm.detailState.value.results[1])
+            assertEquals(PlaybackPreviewMetadata("夜映", "SP", 3909.5, 3910.75, 0.814), playback.state.value.metadata)
+            assertEquals(listOf("https://example.invalid/night?size=l"), driver.urls)
+            assertEquals(1, driver.plays)
+            time++
+            assertFalse(playback.retry())
+            assertTrue(playback.expiredNotice.value)
+            assertEquals(PlaybackPhase.Closed, playback.state.value.phase)
+            assertEquals(1, driver.plays)
+            assertEquals(1, driver.urls.size)
         }
     }
 

@@ -14,6 +14,7 @@ import pw.janyo.whatanime.model.QuotaRefreshTracker
 import pw.janyo.whatanime.model.SearchAnimeResultItem
 import pw.janyo.whatanime.model.SearchPhase
 import pw.janyo.whatanime.model.SearchPreferences
+import pw.janyo.whatanime.model.toPreviewMetadata
 import pw.janyo.whatanime.repository.ImageSearchGateway
 import pw.janyo.whatanime.repository.SearchFailure
 import pw.janyo.whatanime.repository.SearchInputException
@@ -105,6 +106,6 @@ class MainViewModel(
             viewModelScope.launch { mutableNotice.value = expiredMessage() }
             return
         }
-        playback.play(result.video, searchState.value.savedAt)
+        playback.play(result.video, searchState.value.savedAt, result.toPreviewMetadata())
     }
 }

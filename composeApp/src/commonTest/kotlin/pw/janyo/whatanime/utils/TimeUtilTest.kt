@@ -143,4 +143,24 @@ class TimeUtilTest {
         assertEquals(SavedTimeKind.Today, savedParts("2026-11-01T04:00:00Z", "2026-11-02T04:59:00Z", zone).kind)
         assertEquals(SavedTimeKind.Yesterday, savedParts("2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z", zone).kind)
     }
+
+    @Test fun formatClipTimeReturnsZeroForInvalidSeconds() {
+        for (seconds in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertEquals("00:00", formatClipTime(seconds), "输入秒数 $seconds")
+        }
+    }
+
+    @Test fun formatClipTimeTruncatesFractionalSeconds() {
+        assertEquals("00:00", formatClipTime(0.99f))
+        assertEquals("00:59", formatClipTime(59.99f))
+        assertEquals("01:00", formatClipTime(60f))
+        assertEquals("07:18", formatClipTime(438.7f))
+    }
+
+    @Test fun formatClipTimeSupportsHourBoundaryAndLongClips() {
+        assertEquals("59:59", formatClipTime(3599f))
+        assertEquals("1:00:00", formatClipTime(3600f))
+        assertEquals("1:05:09", formatClipTime(3909f))
+        assertEquals("100:01:02", formatClipTime(360_062f))
+    }
 }

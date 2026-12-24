@@ -108,7 +108,15 @@ data class CompactTimeRange(val startText: String, val endText: String?) {
 
 fun formatCompactTimestamp(seconds: Double): String? {
     if (!seconds.isFinite()) return null
-    val total = seconds.toLong().coerceAtLeast(0L)
+    return formatElapsedTime(seconds.toLong().coerceAtLeast(0L))
+}
+
+fun formatClipTime(seconds: Float): String {
+    if (!seconds.isFinite() || seconds <= 0f) return "00:00"
+    return formatElapsedTime(seconds.toLong())
+}
+
+private fun formatElapsedTime(total: Long): String {
     val minutes = (total / 60 % 60).toInt().pad2()
     val rest = (total % 60).toInt().pad2()
     return if (total < 3600) "$minutes:$rest" else "${total / 3600}:$minutes:$rest"

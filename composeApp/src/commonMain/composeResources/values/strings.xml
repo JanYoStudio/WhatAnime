@@ -150,6 +150,15 @@
     <string name="ui_debug">Troubleshooting</string>
     <string name="ui_more">Details and actions</string>
     <string name="ui_play">Play preview</string>
+    <string name="ui_pause">Pause</string>
+    <string name="ui_replay">Replay</string>
+    <string name="ui_loading_clip">Loading clip…</string>
+    <string name="ui_clip_load_failed">Couldn't load preview clip</string>
+    <string name="ui_loop_on">Turn off loop</string>
+    <string name="ui_loop_off">Turn on loop</string>
+    <string name="ui_mute">Mute</string>
+    <string name="ui_unmute">Unmute</string>
+    <string name="ui_seek_bar">Playback progress</string>
     <string name="ui_similarity">Similarity: %1$s</string>
     <string name="ui_episode">Episode %1$s</string>
     <string name="ui_just_now">Just now</string>

@@ -1,13 +1,16 @@
 package pw.janyo.whatanime.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Refresh
@@ -38,7 +41,6 @@ import pw.janyo.whatanime.model.ReadOnlyAnimationHistory
 import pw.janyo.whatanime.ui.components.HistoryEmptyState
 import pw.janyo.whatanime.ui.components.SwipeToDeleteContainer
 import pw.janyo.whatanime.ui.components.WorkspaceMessage
-import pw.janyo.whatanime.ui.components.focusBackground
 import pw.janyo.whatanime.ui.navigation.LocalNavController
 import pw.janyo.whatanime.ui.navigation.RouteDetail
 import pw.janyo.whatanime.ui.theme.appBarColors
@@ -165,46 +167,72 @@ private fun HistoryRow(
     history: ReadOnlyAnimationHistory, enabled: Boolean,
     selectionMode: Boolean, selected: Boolean, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val background = if (selected) colors.primaryContainer.copy(alpha = 0.60f) else colors.surface
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).focusBackground(selected).combinedClickable(
+        Modifier.fillMaxWidth().background(background).combinedClickable(
             enabled = enabled, role = if (selectionMode) Role.Checkbox else Role.Button,
             onLongClickLabel = stringResource(Res.string.ui_select_history),
             onLongClick = onLongClick, onClick = onClick,
         ).semantics { if (selectionMode) toggleableState = ToggleableState(selected) },
     ) {
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
-        BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) {
-            val vertical = maxWidth < 240.dp || (LocalDensity.current.fontScale >= 1.5f && maxWidth < 376.dp)
-            val image: @Composable () -> Unit = {
-                Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(10.dp))) {
-                    AsyncImage(
-                        PlatformFile(history.cachePath), null,
-                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                        error = painterResource(Res.drawable.ic_load_failed),
-                    )
-                    if (selectionMode) Surface(
-                        Modifier.align(Alignment.TopStart).padding(4.dp),
-                        shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface,
-                    ) { Checkbox(checked = selected, onCheckedChange = null) }
+        Row(
+            Modifier.fillMaxWidth().padding(
+                start = if (selectionMode) 0.dp else 10.dp, end = 10.dp, top = 12.dp, bottom = 12.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selectionMode) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    SelectionIndicator(selected)
                 }
             }
-            val info: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(history.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(relativeTime(history.time), style = MaterialTheme.typography.bodySmall.tabularNumbers, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!history.isOldData) Text(
-                        stringResource(Res.string.ui_similarity, "${formatDecimal(history.similarity * 100, 1)}%"),
-                        style = MaterialTheme.typography.labelLarge.tabularNumbers, color = MaterialTheme.colorScheme.primary,
-                    )
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val thumbnailWidth = if (maxWidth < 296.dp) 96.dp else 112.dp
+                val vertical = maxWidth < 240.dp || (LocalDensity.current.fontScale >= 1.5f && maxWidth < 340.dp)
+                val image: @Composable () -> Unit = {
+                    Box(Modifier.width(thumbnailWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+                        AsyncImage(
+                            PlatformFile(history.cachePath), null,
+                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                            error = painterResource(Res.drawable.ic_load_failed),
+                        )
+                    }
+                }
+                val info: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(history.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(relativeTime(history.time), style = MaterialTheme.typography.bodySmall.tabularNumbers, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!history.isOldData) Text(
+                            stringResource(Res.string.ui_similarity, "${formatDecimal(history.similarity * 100, 1)}%"),
+                            style = MaterialTheme.typography.labelLarge.tabularNumbers, color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (vertical) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    image()
+                    info(Modifier.fillMaxWidth())
+                } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    image()
+                    info(Modifier.weight(1f))
                 }
             }
-            if (vertical) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                image()
-                info(Modifier.fillMaxWidth())
-            } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                image()
-                info(Modifier.weight(1f))
-            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionIndicator(selected: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val indicator = if (selected) {
+        Modifier.background(colors.primary, CircleShape)
+    } else {
+        Modifier.border(2.dp, colors.outline, CircleShape)
+    }
+    Box(Modifier.size(24.dp).then(indicator), contentAlignment = Alignment.Center) {
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.onPrimary)
         }
     }
 }

@@ -12,11 +12,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import pw.janyo.whatanime.model.PlaybackPhase
+import pw.janyo.whatanime.model.PlaybackPreviewMetadata
 import pw.janyo.whatanime.model.QuotaRefreshTracker
 import pw.janyo.whatanime.model.AniListTitleResult
 import pw.janyo.whatanime.model.SearchAniListResult
@@ -316,6 +319,43 @@ class MainViewModelTest {
         assertEquals(candidateKeys(rows).single(), state.focusedCandidateKey)
         assertFalse(tracker.dirty.value)
         assertEquals("", vm.notice.value)
+    }
+
+    @Test fun playVideoForwardsCompletePreviewMetadata() = previewTest { drain ->
+        val target = candidate().copy(
+            aniList = SearchAniListResult(title = AniListTitleResult("晴窗")),
+            fileName = "day.mp4", episode = JsonPrimitive(11),
+            from = 438.5, to = 439.25, similarity = 0.637,
+            video = "https://example.invalid/day",
+        )
+        respond = { ImageSearchOutput(it, listOf(candidate(), target), savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        vm.playVideo(vm.searchState.value.results[1])
+        assertEquals(PlaybackPreviewMetadata("晴窗", "11", 438.5, 439.25, 0.637), playback.state.value.metadata)
+        assertEquals(listOf("https://example.invalid/day?size=l"), driver.urls)
+        assertEquals(1, driver.plays)
+    }
+
+    @Test fun playVideoFallsBackToFileNameAndFormatsEpisodeArray() = previewTest { drain ->
+        val blank = candidate().copy(
+            aniList = SearchAniListResult(title = AniListTitleResult("  ")),
+            fileName = "double.mp4", episode = JsonArray(listOf(JsonPrimitive(3), JsonPrimitive(4))),
+            from = null, to = null,
+        )
+        val missing = blank.copy(
+            aniList = SearchAniListResult(title = AniListTitleResult(null)),
+            fileName = "special.mp4", episode = null, video = "https://example.invalid/special",
+        )
+        respond = { ImageSearchOutput(it, listOf(blank, missing), savedAt = 1_000L) }
+        vm.searchImageFile(image)
+        drain()
+        val rows = vm.searchState.value.results
+        vm.playVideo(rows.first())
+        assertEquals(PlaybackPreviewMetadata("double.mp4", "3, 4"), playback.state.value.metadata)
+        vm.playVideo(rows.last())
+        assertEquals(PlaybackPreviewMetadata("special.mp4"), playback.state.value.metadata)
+        assertEquals(2, driver.plays)
     }
 
     @Test fun freshSearchPassesSaveTimeToPlayback() = previewTest { drain ->
