@@ -4,6 +4,7 @@
 
 - [开发构建与测试](development.md)：环境、无发布密钥开发、签名契约与 CI。
 - [Google Play 自动发布](google-play-publishing.md)：介绍内部测试、正式发布、凭据配置与失败恢复。
+- [隐私政策](privacy-policy.md)：WhatAnime（`pw.janyo.whatanime`）中英双语隐私政策，供 Google Play 与 App Store 商店详情引用。
 - [晴窗 × 夜映 UI 设计](plans/2026-12-24-qingchuang-yeying-ui-design.md)：当前视觉系统、截图对照、预览过期、自适应布局与验证边界。
 - [界面布局优化整体设计](plans/2026-10-05-ui-layout-design.md)：设计入口，包含 UI 规范引用、状态与生命周期、导航、数据兼容和验收。
 - [界面布局与交互规范](plans/2026-10-05-ui-layout-ui-spec.md)：逐页布局、组件、响应式与低保真线框。
