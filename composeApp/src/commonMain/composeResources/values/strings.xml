@@ -7,9 +7,10 @@
     <string name="action_history">History</string>
     <string name="action_settings">Settings</string>
     <string name="action_start_search">Choose screenshot</string>
-    <string name="action_cut_border">Auto-crop black borders before search</string>
-    <string name="settings_summary_cut_border">Turning this on may slow searches because the server crops black borders before matching</string>
-    <string name="action_open_source_license">Open Source License</string>
+    <string name="action_cut_border">Auto-crop black borders</string>
+    <string name="settings_summary_cut_border">Trim black bars on the server before matching for better accuracy, slightly increasing search time</string>
+    <string name="action_open_source_license">Third-party licenses</string>
+    <string name="settings_summary_third_party_licenses">View open-source libraries used in this app</string>
     <string name="action_donate">Go to Donate</string>
     <string name="action_ok">Ok</string>
     <string name="action_copy">Copy</string>
@@ -21,16 +22,18 @@
     <string name="action_view_anilist">View AniList</string>
     <string name="action_play_preview_video">Play Preview Video</string>
 
-    <string name="hint_quota_used">Quota Used: %1$d</string>
-    <string name="hint_quota_total">Quota Total: %1$d</string>
+    <string name="hint_quota_used">Used: %1$d</string>
+    <string name="hint_quota_total">Monthly quota: %1$d</string>
     <string name="drawer_api_quota_title">Monthly search quota</string>
-    <string name="drawer_api_quota_priority_label">Current priority</string>
+    <string name="drawer_api_quota_priority_label">Request priority: %1$d</string>
     <string name="drawer_api_quota_refresh">Refresh quota</string>
     <string name="drawer_api_quota_set_api_key">Enter personal API key</string>
     <string name="drawer_api_quota_donate_title">Get higher priority through support</string>
     <string name="drawer_api_quota_donate_message">With a personal API key, you can use a higher request priority for a more stable search experience.</string>
-    <string name="drawer_api_quota_donate_sponsors" translatable="false">GitHub</string>
+    <string name="drawer_api_quota_donate_sponsors" translatable="false">GitHub Sponsors</string>
+    <string name="settings_summary_donate_sponsors">Sponsor soruly on GitHub</string>
     <string name="drawer_api_quota_donate_patreon" translatable="false">Patreon</string>
+    <string name="settings_summary_donate_patreon">Support soruly on Patreon</string>
     <string name="drawer_api_quota_priority_free" translatable="false">free</string>
     <string name="drawer_api_quota_priority_hint">Free requests are queued first. Higher priority requests are less likely to be rejected when the queue is busy.</string>
     <string name="drawer_api_quota_priority_action">See how to get higher priority</string>
@@ -76,46 +79,47 @@
     <string name="hint_copy_done">Copied to clipboard</string>
 
     <string name="settings_group_application">Search &amp; Display</string>
-    <string name="settings_title_hide_sex">Hide sensitive results</string>
-    <string name="settings_summary_hide_sex" translatable="false">#NSFW</string>
-    <string name="settings_title_prefer_webp">Prefer WEBP images</string>
-    <string name="settings_summary_prefer_webp">Load WEBP images first when supported to reduce data usage</string>
-    <string name="settings_title_debug_mode">Troubleshooting mode</string>
-    <string name="settings_summary_debug_mode">Keep recent HTTP responses for troubleshooting only</string>
+    <string name="settings_title_hide_sex">Hide adult content</string>
+    <string name="settings_summary_hide_sex">Automatically hide results marked as adult content</string>
+    <string name="settings_title_prefer_webp">Prefer WebP thumbnails</string>
+    <string name="settings_summary_prefer_webp">Request smaller WebP preview images when supported to save data</string>
+    <string name="settings_title_debug_mode">Debug mode</string>
+    <string name="settings_summary_debug_mode">Temporarily keep recent HTTP responses for troubleshooting; turns off automatically on restart</string>
     <string name="settings_title_api_key">API key</string>
     <string name="ui_configure_api_key">Configure API key</string>
-    <string name="settings_summary_api_key">Optional: use your trace.moe API key, or leave this blank to use the default service.</string>
+    <string name="settings_summary_api_key">Enter a personal trace.moe API key for higher monthly quota and priority, or leave blank to use the free default service.</string>
     <string name="settings_summary_api_key_warning">An invalid key may cause searches to fail.</string>
-    <string name="settings_group_about">App Info</string>
-    <string name="settings_title_about_github">Project GitHub</string>
-    <string name="settings_summary_about_github" translatable="false">https://github.com/JanYoStudio/WhatAnime</string>
+    <string name="settings_group_about">About</string>
+    <string name="settings_title_about_github">GitHub repository</string>
+    <string name="settings_summary_about_github" translatable="false">JanYoStudio/WhatAnime</string>
     <string name="settings_link_about_github" translatable="false">https://github.com/JanYoStudio/WhatAnime</string>
-    <string name="settings_title_about_license">Open-source licenses</string>
+    <string name="settings_title_about_license">Project license</string>
     <string name="settings_summary_about_license" translatable="false">Apache License 2.0</string>
     <string name="settings_link_about_license" translatable="false">https://github.com/JanYoStudio/WhatAnime/blob/dev/LICENSE</string>
-    <string name="settings_title_about_janyo_license">License details</string>
-    <string name="settings_summary_about_janyo_license">JanYo Studio licensing information</string>
+    <string name="settings_title_about_janyo_license">JanYo Studio licensing</string>
+    <string name="settings_summary_about_janyo_license">View README and licensing notes</string>
     <string name="settings_link_about_janyo_license" translatable="false">https://github.com/JanYoStudio/WhatAnime/blob/dev/README.md</string>
-    <string name="settings_title_about_google_play" translatable="false">Google Play Store</string>
+    <string name="settings_title_about_google_play" translatable="false">Google Play</string>
     <string name="settings_summary_about_google_play" translatable="false">https://play.google.com/store/apps/details?id=pw.janyo.whatanime</string>
     <string name="settings_link_about_google_play" translatable="false">https://play.google.com/store/apps/details?id=pw.janyo.whatanime</string>
     <string name="settings_title_about_app_store" translatable="false">App Store</string>
     <string name="settings_summary_about_app_store" translatable="false">https://apps.apple.com/us/app/whatanime/id6748246489</string>
     <string name="settings_link_about_app_store" translatable="false">https://apps.apple.com/us/app/whatanime/id6748246489</string>
-    <string name="settings_title_about_version">App version</string>
+    <string name="settings_summary_about_store">View updates or rate on the store</string>
+    <string name="settings_title_about_version">Version</string>
     <string name="settings_title_about_device_id">Device ID</string>
     <string name="settings_group_about_what_anime">About trace.moe</string>
     <string name="settings_title_developer_what_anime" translatable="false">soruly</string>
-    <string name="settings_summary_developer_what_anime">trace.moe API developer</string>
+    <string name="settings_summary_developer_what_anime">Creator of trace.moe</string>
     <string name="settings_link_developer_what_anime" translatable="false">https://about.me/soruly</string>
-    <string name="settings_title_what_anime" translatable="false">WAIT: What Anime Is This? - Anime Scene Search Engine</string>
-    <string name="settings_summary_what_anime" translatable="false">GNU General Public License v3.0</string>
+    <string name="settings_title_what_anime">trace.moe</string>
+    <string name="settings_summary_what_anime">Anime scene search engine · GNU GPL v3.0</string>
     <string name="settings_link_what_anime" translatable="false">https://trace.moe/</string>
     <string name="settings_title_recent_http_responses">Recent HTTP responses</string>
     <string name="settings_title_night_mode">Theme</string>
-    <string name="array_night_mode_auto">Auto</string>
-    <string name="array_night_mode_always_on">Always On</string>
-    <string name="array_night_mode_always_off">Always Off</string>
+    <string name="array_night_mode_auto">Follow system</string>
+    <string name="array_night_mode_always_on">Dark</string>
+    <string name="array_night_mode_always_off">Light</string>
     <string name="array_night_mode_material_you" translatable="false">Material You</string>
 
     <string name="title_activity_main" translatable="false">WhatAnime</string>
@@ -134,19 +138,19 @@
     <string name="ui_detail_title">Search details</string>
     <string name="ui_history_missing">This history entry is no longer available.</string>
     <string name="ui_cleanup_failed">The record was deleted, but its cached image could not be cleaned up.</string>
-    <string name="ui_quota_unknown">Quota information is not available.</string>
-    <string name="ui_quota_failed">Could not refresh quota.</string>
-    <string name="ui_quota_stale">Showing previous quota information</string>
-    <string name="ui_quota_exhausted">The reported quota has been used up.</string>
+    <string name="ui_quota_unknown">Quota information unavailable</string>
+    <string name="ui_quota_failed">Couldn't refresh quota. Try again later.</string>
+    <string name="ui_quota_stale">Showing previously fetched quota</string>
+    <string name="ui_quota_exhausted">Monthly search quota reached</string>
     <string name="ui_remaining">Remaining: %1$d</string>
-    <string name="ui_key_set">Configured</string>
-    <string name="ui_key_unset">Not configured</string>
-    <string name="ui_show_key">Show API key</string>
-    <string name="ui_hide_key">Hide API key</string>
+    <string name="ui_key_set">Custom key configured</string>
+    <string name="ui_key_unset">Not set (using default service)</string>
+    <string name="ui_show_key">Show key</string>
+    <string name="ui_hide_key">Hide key</string>
     <string name="ui_save_refresh">Save and refresh</string>
-    <string name="ui_search_settings">Search preferences</string>
+    <string name="ui_search_settings">Search</string>
     <string name="ui_appearance">Appearance</string>
-    <string name="ui_service">Service and credentials</string>
+    <string name="ui_service">API service</string>
     <string name="ui_debug">Troubleshooting</string>
     <string name="ui_more">Details and actions</string>
     <string name="ui_play">Play preview</string>

@@ -5,17 +5,18 @@
     <string name="action_about_whatanime">关于WhatAnime</string>
     <string name="action_settings">设置</string>
     <string name="action_start_search">选择截图</string>
-    <string name="action_cut_border">搜索前自动裁剪黑边</string>
-    <string name="settings_summary_cut_border">开启后会增加检索耗时，服务器会先裁剪黑边，再进行匹配</string>
-    <string name="action_open_source_license">开源许可</string>
+    <string name="action_cut_border">自动裁剪黑边</string>
+    <string name="settings_summary_cut_border">匹配前由服务器自动裁掉画面黑边，可提高准确度，耗时略增</string>
+    <string name="action_open_source_license">第三方开源许可</string>
+    <string name="settings_summary_third_party_licenses">查看本应用使用的开源组件与协议</string>
     <string name="action_donate">前往捐赠</string>
     <string name="action_ok">确认</string>
     <string name="action_copy">复制</string>
     <string name="action_cancel">取消</string>
-    <string name="hint_quota_used">已使用次数：%1$d</string>
-    <string name="hint_quota_total">本月总次数：%1$d</string>
+    <string name="hint_quota_used">已使用：%1$d 次</string>
+    <string name="hint_quota_total">本月总额度：%1$d 次</string>
     <string name="drawer_api_quota_title">本月检索额度</string>
-    <string name="drawer_api_quota_priority_label">当前优先级</string>
+    <string name="drawer_api_quota_priority_label">请求优先级：%1$d</string>
     <string name="drawer_api_quota_refresh">刷新额度</string>
     <string name="drawer_api_quota_set_api_key">输入专属 API Key</string>
     <string name="drawer_api_quota_donate_title">通过赞助获取更高优先级</string>
@@ -46,41 +47,41 @@
     <string name="hint_copy_device_id">设备ID已经复制到剪切板中</string>
     <string name="hint_searching">正在查找相似画面</string>
     <string name="hint_select_to_search">从一帧开始</string>
-    <string name="hint_copy_done">已复制到剪切板</string>
+    <string name="hint_copy_done">已复制到剪贴板</string>
     <string name="settings_group_application">搜索与显示</string>
-    <string name="settings_title_hide_sex">隐藏敏感结果</string>
-    <string name="settings_summary_hide_sex">尽量不显示可能包含敏感内容的搜索结果</string>
-    <string name="settings_title_prefer_webp">优先加载 WEBP 图片</string>
-    <string name="settings_summary_prefer_webp">在设备支持的情况下优先加载 WEBP 图片，以减少流量消耗</string>
-    <string name="settings_summary_debug_mode">记录最近的 HTTP 响应，仅用于排查问题</string>
+    <string name="settings_title_hide_sex">隐藏成人内容</string>
+    <string name="settings_summary_hide_sex">自动隐藏标记为成人内容的搜索结果</string>
+    <string name="settings_title_prefer_webp">优先加载 WebP 预览图</string>
+    <string name="settings_summary_prefer_webp">支持时优先请求体积更小的 WebP 格式，节省流量</string>
+    <string name="settings_summary_debug_mode">临时保留最近的接口响应以便排查问题，重启应用后自动关闭</string>
     <string name="settings_title_api_key">API 密钥</string>
     <string name="ui_configure_api_key">配置 API 密钥</string>
-    <string name="settings_summary_api_key">可选设置：使用您的 trace.moe API 密钥，或留空使用默认服务。</string>
+    <string name="settings_summary_api_key">填写专属 trace.moe API 密钥可提升月度额度与请求优先级；留空则使用默认免费服务。</string>
     <string name="settings_summary_api_key_warning">无效密钥可能导致搜索失败。</string>
-    <string name="settings_group_about">应用信息</string>
-    <string name="settings_title_about_github">项目 GitHub</string>
-    <string name="settings_summary_about_github" translatable="false">https://github.com/JanYoStudio/WhatAnime</string>
+    <string name="settings_group_about">关于应用</string>
+    <string name="settings_title_about_github">GitHub 仓库</string>
+    <string name="settings_summary_about_github" translatable="false">JanYoStudio/WhatAnime</string>
     <string name="settings_link_about_github" translatable="false">https://github.com/JanYoStudio/WhatAnime</string>
-    <string name="settings_title_about_license">开源许可</string>
+    <string name="settings_title_about_license">项目开源协议</string>
     <string name="settings_summary_about_license" translatable="false">Apache License 2.0</string>
     <string name="settings_link_about_license" translatable="false">https://github.com/JanYoStudio/WhatAnime/blob/dev/LICENSE</string>
-    <string name="settings_title_about_janyo_license">授权说明</string>
-    <string name="settings_summary_about_janyo_license">查看 JanYo Studio 授权方案说明</string>
+    <string name="settings_title_about_janyo_license">JanYo Studio 授权说明</string>
+    <string name="settings_summary_about_janyo_license">查看仓库自述与授权说明</string>
     <string name="settings_link_about_janyo_license" translatable="false">https://github.com/JanYoStudio/WhatAnime/blob/dev/README.md</string>
-    <string name="settings_title_about_version">应用版本</string>
+    <string name="settings_title_about_version">当前版本</string>
     <string name="settings_title_about_device_id">设备标识</string>
     <string name="settings_group_about_what_anime">关于 trace.moe</string>
     <string name="settings_title_developer_what_anime" translatable="false">soruly</string>
-    <string name="settings_summary_developer_what_anime">trace.moe API 开发者</string>
+    <string name="settings_summary_developer_what_anime">trace.moe 开发者</string>
     <string name="settings_link_developer_what_anime" translatable="false">https://about.me/soruly</string>
-    <string name="settings_title_what_anime" translatable="false">WAIT: What Anime Is This? - Anime Scene Search Engine</string>
-    <string name="settings_summary_what_anime" translatable="false">GNU General Public License v3.0</string>
+    <string name="settings_title_what_anime">trace.moe 官网</string>
+    <string name="settings_summary_what_anime">动画场景搜索引擎 · GNU GPL v3.0</string>
     <string name="settings_link_what_anime" translatable="false">https://trace.moe/</string>
-    <string name="settings_title_recent_http_responses">最近的 HTTP 响应</string>
+    <string name="settings_title_recent_http_responses">最近的网络响应</string>
     <string name="settings_title_night_mode">界面主题</string>
-    <string name="array_night_mode_auto">自动</string>
-    <string name="array_night_mode_always_on">始终开启</string>
-    <string name="array_night_mode_always_off">始终关闭</string>
+    <string name="array_night_mode_auto">跟随系统</string>
+    <string name="array_night_mode_always_on">深色模式</string>
+    <string name="array_night_mode_always_off">浅色模式</string>
     <string name="title_activity_history">历史记录</string>
     <string name="title_activity_settings">设置</string>
     <string name="action_history">历史记录</string>
@@ -93,7 +94,7 @@
     <string name="hint_file_too_large">文件过大，请先手动做一次压缩！</string>
     <string name="hint_data_convert_no_detail_in_history">因为数据结构变更，您已经无法再查阅这条历史记录的详细信息，请删除该记录</string>
     <string name="title_activity_receive_share">使用WhatAnime进行搜索</string>
-    <string name="settings_title_debug_mode">问题排查模式</string>
+    <string name="settings_title_debug_mode">调试模式</string>
     <string name="action_copy_title">复制标题</string>
     <string name="action_copy_anilist_id">复制 AniList ID</string>
     <string name="action_copy_my_anime_list_id">复制 MyAnimeList ID</string>
@@ -112,19 +113,19 @@
     <string name="ui_detail_title">搜索详情</string>
     <string name="ui_history_missing">此历史记录已不存在。</string>
     <string name="ui_cleanup_failed">记录已删除，但缓存图片未能清理。</string>
-    <string name="ui_quota_unknown">暂未获取到可计算的额度信息。</string>
-    <string name="ui_quota_failed">额度刷新失败。</string>
+    <string name="ui_quota_unknown">暂未获取到额度信息</string>
+    <string name="ui_quota_failed">额度刷新失败，请稍后重试</string>
     <string name="ui_quota_stale">当前显示上次获取的额度</string>
-    <string name="ui_quota_exhausted">本次查询的额度已用尽。</string>
-    <string name="ui_remaining">剩余：%1$d</string>
-    <string name="ui_key_set">已设置</string>
-    <string name="ui_key_unset">未设置</string>
-    <string name="ui_show_key">显示 API Key</string>
-    <string name="ui_hide_key">隐藏 API Key</string>
+    <string name="ui_quota_exhausted">本月搜索额度已用完</string>
+    <string name="ui_remaining">剩余：%1$d 次</string>
+    <string name="ui_key_set">已配置自定义密钥</string>
+    <string name="ui_key_unset">未配置（使用默认服务）</string>
+    <string name="ui_show_key">显示密钥</string>
+    <string name="ui_hide_key">隐藏密钥</string>
     <string name="ui_save_refresh">保存并刷新</string>
-    <string name="ui_search_settings">检索偏好</string>
+    <string name="ui_search_settings">搜索设置</string>
     <string name="ui_appearance">外观</string>
-    <string name="ui_service">服务与凭据</string>
+    <string name="ui_service">API 服务</string>
     <string name="ui_debug">故障排查</string>
     <string name="ui_more">详情与操作</string>
     <string name="ui_play">播放预览</string>
@@ -179,18 +180,21 @@
     <string name="ui_focus_candidate">对照这条候选</string>
     <string name="ui_a11y_time_point">时间点 %1$s</string>
     <string name="ui_a11y_time_range">时间段 %1$s 至 %2$s</string>
-    <string name="drawer_api_quota_donate_sponsors" translatable="false">GitHub</string>
+    <string name="drawer_api_quota_donate_sponsors" translatable="false">GitHub Sponsors</string>
+    <string name="settings_summary_donate_sponsors">赞助 trace.moe 开发者 soruly</string>
     <string name="drawer_api_quota_donate_patreon" translatable="false">Patreon</string>
+    <string name="settings_summary_donate_patreon">在 Patreon 支持 soruly</string>
     <string name="drawer_api_quota_priority_free" translatable="false">free</string>
     <string name="history_hint_ani_list_id" translatable="false">AniList ID: </string>
     <string name="detail_hint_ani_list_id" translatable="false">AniList ID: </string>
     <string name="detail_hint_my_anime_list_id" translatable="false">MyAnimeList ID: </string>
-    <string name="settings_title_about_google_play" translatable="false">Google Play Store</string>
+    <string name="settings_title_about_google_play" translatable="false">Google Play</string>
     <string name="settings_summary_about_google_play" translatable="false">https://play.google.com/store/apps/details?id=pw.janyo.whatanime</string>
     <string name="settings_link_about_google_play" translatable="false">https://play.google.com/store/apps/details?id=pw.janyo.whatanime</string>
     <string name="settings_title_about_app_store" translatable="false">App Store</string>
     <string name="settings_summary_about_app_store" translatable="false">https://apps.apple.com/us/app/whatanime/id6748246489</string>
     <string name="settings_link_about_app_store" translatable="false">https://apps.apple.com/us/app/whatanime/id6748246489</string>
+    <string name="settings_summary_about_store">前往应用商店查看更新或评分</string>
     <string name="array_night_mode_material_you" translatable="false">Material You</string>
     <string name="title_activity_main" translatable="false">WhatAnime</string>
 </resources>

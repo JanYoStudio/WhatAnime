@@ -100,16 +100,16 @@ fun SettingsScreen(vm: SettingsViewModel = koinViewModel()) {
                 ExternalLink(stringResource(Res.string.settings_title_about_github), stringResource(Res.string.settings_summary_about_github), stringResource(Res.string.settings_link_about_github))
                 ExternalLink(stringResource(Res.string.settings_title_about_license), stringResource(Res.string.settings_summary_about_license), stringResource(Res.string.settings_link_about_license))
                 ExternalLink(stringResource(Res.string.settings_title_about_janyo_license), stringResource(Res.string.settings_summary_about_janyo_license), stringResource(Res.string.settings_link_about_janyo_license))
-                ExternalLink(stringResource(getStoreTitle()), stringResource(getStoreUrl()), stringResource(getStoreUrl()))
+                ExternalLink(stringResource(getStoreTitle()), stringResource(Res.string.settings_summary_about_store), stringResource(getStoreUrl()))
                 SettingsMenuLink(title = stringResource(Res.string.settings_title_about_version), subtitle = appVersionName())
                 SettingsMenuLink(title = stringResource(Res.string.settings_title_about_device_id), subtitle = publicDeviceId(), onClick = { scope.launch { copyToClipboardThenToast(context, publicDeviceId()) } })
-                SettingsMenuLink(title = stringResource(Res.string.action_open_source_license), onClick = { nav.navigate(RouteAbout) { launchSingleTop = true } })
+                SettingsMenuLink(title = stringResource(Res.string.action_open_source_license), subtitle = stringResource(Res.string.settings_summary_third_party_licenses), onClick = { nav.navigate(RouteAbout) { launchSingleTop = true } })
             })
             SettingsGroup(title = { Text(stringResource(Res.string.settings_group_about_what_anime)) }, content = {
-                ExternalLink(stringResource(Res.string.settings_title_developer_what_anime), stringResource(Res.string.settings_summary_developer_what_anime), stringResource(Res.string.settings_link_developer_what_anime))
                 ExternalLink(stringResource(Res.string.settings_title_what_anime), stringResource(Res.string.settings_summary_what_anime), stringResource(Res.string.settings_link_what_anime))
-                ExternalLink(stringResource(Res.string.drawer_api_quota_donate_sponsors), "soruly", "https://github.com/sponsors/soruly")
-                ExternalLink(stringResource(Res.string.drawer_api_quota_donate_patreon), "soruly", "https://www.patreon.com/soruly")
+                ExternalLink(stringResource(Res.string.settings_title_developer_what_anime), stringResource(Res.string.settings_summary_developer_what_anime), stringResource(Res.string.settings_link_developer_what_anime))
+                ExternalLink(stringResource(Res.string.drawer_api_quota_donate_sponsors), stringResource(Res.string.settings_summary_donate_sponsors), "https://github.com/sponsors/soruly")
+                ExternalLink(stringResource(Res.string.drawer_api_quota_donate_patreon), stringResource(Res.string.settings_summary_donate_patreon), "https://www.patreon.com/soruly")
             })
             Spacer(Modifier.height(16.dp))
         }
@@ -178,7 +178,7 @@ private fun QuotaCard(vm: SettingsViewModel) {
             Text(stringResource(Res.string.ui_quota_title), style = MaterialTheme.typography.titleMedium)
             state.value?.let { quota ->
                 if (state.stale) Text(stringResource(Res.string.ui_quota_stale))
-                Text("${stringResource(Res.string.drawer_api_quota_priority_label)}: ${quota.priority}", style = numberStyle)
+                Text(stringResource(Res.string.drawer_api_quota_priority_label, quota.priority), style = numberStyle)
                 Text(stringResource(Res.string.hint_quota_total, quota.quota), style = numberStyle)
                 Text(stringResource(Res.string.hint_quota_used, quota.quotaUsed), style = numberStyle)
                 state.remaining?.let { Text(stringResource(Res.string.ui_remaining, it), style = numberStyle) }
